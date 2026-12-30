@@ -23,7 +23,7 @@ final class SessionManagerTests: XCTestCase {
             }
             return Self.json(403, #"{"status":"error","message":"forbidden"}"#)
         }
-        let client = APIClient(configuration: AppConfiguration(environment: .dev), tokenStore: store, transport: transport)
+        let client = APIClient(configuration: AppConfiguration(environment: .production), tokenStore: store, transport: transport)
         let manager = SessionManager(apiClient: client)
 
         await manager.bootstrap()
@@ -56,7 +56,7 @@ final class SessionManagerTests: XCTestCase {
                 return Self.json(404, #"{"status":"error","message":"not found"}"#)
             }
         }
-        let client = APIClient(configuration: AppConfiguration(environment: .dev), tokenStore: store, transport: transport)
+        let client = APIClient(configuration: AppConfiguration(environment: .production), tokenStore: store, transport: transport)
         let manager = SessionManager(apiClient: client)
 
         await manager.bootstrap()
@@ -93,7 +93,7 @@ final class SessionManagerTests: XCTestCase {
                 return Self.json(404, #"{"status":"error","message":"not found"}"#)
             }
         }
-        let client = APIClient(configuration: AppConfiguration(environment: .dev), tokenStore: store, transport: transport)
+        let client = APIClient(configuration: AppConfiguration(environment: .production), tokenStore: store, transport: transport)
         let manager = SessionManager(apiClient: client)
 
         await manager.bootstrap()
@@ -146,7 +146,7 @@ final class SessionManagerTests: XCTestCase {
                 return Self.json(404, #"{"status":"error","message":"not found"}"#)
             }
         }
-        let client = APIClient(configuration: AppConfiguration(environment: .dev), tokenStore: store, transport: transport)
+        let client = APIClient(configuration: AppConfiguration(environment: .production), tokenStore: store, transport: transport)
         let manager = SessionManager(apiClient: client)
         manager.registerTenantTeardown { teardownCount += 1 }
 
@@ -169,7 +169,7 @@ final class SessionManagerTests: XCTestCase {
         let transport = MockHTTPTransport { _ in
             throw APIError.networkUnavailable
         }
-        let client = APIClient(configuration: AppConfiguration(environment: .dev), tokenStore: store, transport: transport)
+        let client = APIClient(configuration: AppConfiguration(environment: .production), tokenStore: store, transport: transport)
         let manager = SessionManager(apiClient: client)
 
         await manager.bootstrap()
@@ -190,7 +190,7 @@ final class SessionManagerTests: XCTestCase {
         }
         let pushAPI = MockPushAPI()
         pushAPI.shouldFailUnregister = true
-        let client = APIClient(configuration: AppConfiguration(environment: .dev), tokenStore: store, transport: transport)
+        let client = APIClient(configuration: AppConfiguration(environment: .production), tokenStore: store, transport: transport)
         let pushManager = PushRegistrationManager(api: pushAPI)
         let manager = SessionManager(apiClient: client, pushManager: pushManager)
 
