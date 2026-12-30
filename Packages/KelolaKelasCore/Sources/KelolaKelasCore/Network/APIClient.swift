@@ -279,6 +279,87 @@ public final class APIClient: Sendable {
         try await sendAuthenticated(path: "/api/v1/chat/ws-tickets", method: "POST", body: [String: String]())
     }
 
+    // MARK: - Teacher & Tenant Ops
+
+    public func listSessionAttendees(sessionId: String) async throws -> [SessionAttendeeDTO] {
+        try await sendAuthenticated(path: "/api/v1/sessions/\(sessionId)/attendees", method: "GET")
+    }
+
+    public func submitBulkAttendance(_ request: BulkAttendanceRequest) async throws -> BulkAttendanceResponse {
+        try await sendAuthenticated(path: "/api/v1/attendance/bulk", method: "POST", body: request)
+    }
+
+    public func rescheduleSession(sessionId: String, request: RescheduleSessionRequest) async throws -> SessionDTO {
+        try await sendAuthenticated(path: "/api/v1/sessions/\(sessionId)/reschedule", method: "POST", body: request)
+    }
+
+    public func assignSubstituteTutor(sessionId: String, tutorId: String) async throws -> SessionDTO {
+        try await sendAuthenticated(
+            path: "/api/v1/sessions/\(sessionId)/substitute-tutor",
+            method: "PATCH",
+            body: SubstituteTutorRequest(tutorId: tutorId)
+        )
+    }
+
+    public func listTutors() async throws -> PaginatedResponse<TutorOptionDTO> {
+        try await sendAuthenticated(
+            path: "/api/v1/tutors",
+            method: "GET",
+            queryItems: [
+                URLQueryItem(name: "page", value: "1"),
+                URLQueryItem(name: "page_size", value: "100"),
+            ]
+        )
+    }
+
+    public func createReport(_ request: CreateReportRequest) async throws -> ReportDTO {
+        try await sendAuthenticated(path: "/api/v1/reports", method: "POST", body: request)
+    }
+
+    public func updateReport(id: String, request: UpdateReportRequest) async throws -> ReportDTO {
+        try await sendAuthenticated(path: "/api/v1/reports/\(id)", method: "PATCH", body: request)
+    }
+
+    public func deleteReport(id: String) async throws {
+        let _: EmptyData? = try await sendAuthenticatedOptionalNoBody(path: "/api/v1/reports/\(id)", method: "DELETE")
+    }
+
+    public func listScheduleRequests(status: String? = nil) async throws -> [ScheduleRequestDTO] {
+        var items: [URLQueryItem] = []
+        if let status, !status.isEmpty {
+            items.append(URLQueryItem(name: "status", value: status))
+        }
+        return try await sendAuthenticated(path: "/api/v1/schedule-requests", method: "GET", queryItems: items)
+    }
+
+    public func getScheduleRequest(id: String) async throws -> ScheduleRequestDTO {
+        try await sendAuthenticated(path: "/api/v1/schedule-requests/\(id)", method: "GET")
+    }
+
+    public func approveScheduleRequest(id: String, payload: ApproveScheduleRequestPayload) async throws {
+        let _: EmptyData? = try await sendAuthenticatedOptional(
+            path: "/api/v1/schedule-requests/\(id)/approve",
+            method: "POST",
+            body: payload
+        )
+    }
+
+    public func rejectScheduleRequest(id: String, payload: RejectScheduleRequestPayload) async throws {
+        let _: EmptyData? = try await sendAuthenticatedOptional(
+            path: "/api/v1/schedule-requests/\(id)/reject",
+            method: "POST",
+            body: payload
+        )
+    }
+
+    public func sendScheduleRequestPaymentLink(id: String) async throws -> ChatMessageDTO {
+        try await sendAuthenticated(
+            path: "/api/v1/schedule-requests/\(id)/send-payment-link",
+            method: "POST",
+            body: [String: String]()
+        )
+    }
+
     func sendAuthenticatedOptionalNoBody<T: Decodable & Sendable>(
         path: String,
         method: String

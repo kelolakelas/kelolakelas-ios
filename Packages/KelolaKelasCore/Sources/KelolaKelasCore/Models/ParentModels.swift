@@ -259,6 +259,18 @@ public struct AttendanceDTO: Codable, Sendable, Equatable, Identifiable {
         case session
     }
 
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decode(String.self, forKey: .id)
+        self.enrollmentId = try c.decode(String.self, forKey: .enrollmentId)
+        self.sessionId = try c.decode(String.self, forKey: .sessionId)
+        self.date = try c.decodeIfPresent(String.self, forKey: .date) ?? ""
+        self.status = try c.decodeIfPresent(String.self, forKey: .status) ?? ""
+        self.createdAt = try c.decodeIfPresent(String.self, forKey: .createdAt)
+        self.updatedAt = try c.decodeIfPresent(String.self, forKey: .updatedAt)
+        self.session = try c.decodeIfPresent(SessionDTO.self, forKey: .session)
+    }
+
     public init(
         id: String,
         enrollmentId: String,
