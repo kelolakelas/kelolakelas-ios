@@ -122,6 +122,193 @@ public final class APIClient: Sendable {
         )
     }
 
+    // MARK: - Parent: Students
+
+    public func listStudents(page: Int = 1, pageSize: Int = 50) async throws -> PaginatedResponse<StudentDTO> {
+        try await sendAuthenticated(
+            path: "/api/v1/students",
+            method: "GET",
+            queryItems: [
+                URLQueryItem(name: "page", value: String(page)),
+                URLQueryItem(name: "page_size", value: String(pageSize)),
+            ]
+        )
+    }
+
+    public func createStudent(_ payload: StudentUpsertRequest) async throws -> StudentDTO {
+        try await sendAuthenticated(path: "/api/v1/students", method: "POST", body: payload)
+    }
+
+    public func updateStudent(id: String, payload: StudentUpsertRequest) async throws -> StudentDTO {
+        try await sendAuthenticated(path: "/api/v1/students/\(id)", method: "PATCH", body: payload)
+    }
+
+    public func deleteStudent(id: String) async throws {
+        let _: EmptyData? = try await sendAuthenticatedOptionalNoBody(path: "/api/v1/students/\(id)", method: "DELETE")
+    }
+
+    // MARK: - Progress (Parent & Teacher)
+
+    public func listSessions(
+        from: String? = nil,
+        to: String? = nil,
+        studentId: String? = nil,
+        mine: Bool = false,
+        page: Int = 1,
+        pageSize: Int = 50
+    ) async throws -> PaginatedResponse<SessionDTO> {
+        var items = [
+            URLQueryItem(name: "page", value: String(page)),
+            URLQueryItem(name: "page_size", value: String(pageSize)),
+        ]
+        if let from, !from.isEmpty { items.append(URLQueryItem(name: "from", value: from)) }
+        if let to, !to.isEmpty { items.append(URLQueryItem(name: "to", value: to)) }
+        if let studentId, !studentId.isEmpty { items.append(URLQueryItem(name: "student_id", value: studentId)) }
+        if mine { items.append(URLQueryItem(name: "mine", value: "true")) }
+        return try await sendAuthenticated(path: "/api/v1/sessions", method: "GET", queryItems: items)
+    }
+
+    public func listAttendance(
+        studentId: String? = nil,
+        enrollmentId: String? = nil,
+        page: Int = 1,
+        pageSize: Int = 100
+    ) async throws -> PaginatedResponse<AttendanceDTO> {
+        var items = [
+            URLQueryItem(name: "page", value: String(page)),
+            URLQueryItem(name: "page_size", value: String(pageSize)),
+        ]
+        if let studentId, !studentId.isEmpty { items.append(URLQueryItem(name: "student_id", value: studentId)) }
+        if let enrollmentId, !enrollmentId.isEmpty { items.append(URLQueryItem(name: "enrollment_id", value: enrollmentId)) }
+        return try await sendAuthenticated(path: "/api/v1/attendance", method: "GET", queryItems: items)
+    }
+
+    public func listReports(
+        studentId: String? = nil,
+        enrollmentId: String? = nil,
+        page: Int = 1,
+        pageSize: Int = 50
+    ) async throws -> PaginatedResponse<ReportDTO> {
+        var items = [
+            URLQueryItem(name: "page", value: String(page)),
+            URLQueryItem(name: "page_size", value: String(pageSize)),
+        ]
+        if let studentId, !studentId.isEmpty { items.append(URLQueryItem(name: "student_id", value: studentId)) }
+        if let enrollmentId, !enrollmentId.isEmpty { items.append(URLQueryItem(name: "enrollment_id", value: enrollmentId)) }
+        return try await sendAuthenticated(path: "/api/v1/reports", method: "GET", queryItems: items)
+    }
+
+    public func getReport(id: String) async throws -> ReportDTO {
+        try await sendAuthenticated(path: "/api/v1/reports/\(id)", method: "GET")
+    }
+
+    // MARK: - Enrollments & Billing
+
+    public func listEnrollments(studentId: String? = nil, page: Int = 1, pageSize: Int = 50) async throws -> PaginatedResponse<EnrollmentDTO> {
+        var items = [
+            URLQueryItem(name: "page", value: String(page)),
+            URLQueryItem(name: "page_size", value: String(pageSize)),
+        ]
+        if let studentId, !studentId.isEmpty { items.append(URLQueryItem(name: "student_id", value: studentId)) }
+        return try await sendAuthenticated(path: "/api/v1/enrollments", method: "GET", queryItems: items)
+    }
+
+    public func cancelEnrollment(id: String) async throws -> EnrollmentDTO {
+        try await sendAuthenticated(path: "/api/v1/enrollments/\(id)/cancel", method: "POST", body: [String: String]())
+    }
+
+    public func listTransactions(
+        enrollmentId: String? = nil,
+        studentId: String? = nil,
+        page: Int = 1,
+        pageSize: Int = 100
+    ) async throws -> PaginatedResponse<BillingTransactionDTO> {
+        var items = [
+            URLQueryItem(name: "page", value: String(page)),
+            URLQueryItem(name: "page_size", value: String(pageSize)),
+        ]
+        if let enrollmentId, !enrollmentId.isEmpty { items.append(URLQueryItem(name: "enrollment_id", value: enrollmentId)) }
+        if let studentId, !studentId.isEmpty { items.append(URLQueryItem(name: "student_id", value: studentId)) }
+        return try await sendAuthenticated(path: "/api/v1/billing/transactions", method: "GET", queryItems: items)
+    }
+
+    public func getTransaction(id: String) async throws -> BillingTransactionDTO {
+        try await sendAuthenticated(path: "/api/v1/billing/transactions/\(id)", method: "GET")
+    }
+
+    // MARK: - Chat
+
+    public func listConversations(page: Int = 1, pageSize: Int = 50) async throws -> [ConversationDTO] {
+        try await sendAuthenticated(
+            path: "/api/v1/chat/conversations",
+            method: "GET",
+            queryItems: [
+                URLQueryItem(name: "page", value: String(page)),
+                URLQueryItem(name: "page_size", value: String(pageSize)),
+            ]
+        )
+    }
+
+    public func getConversation(id: String) async throws -> ConversationDTO {
+        try await sendAuthenticated(path: "/api/v1/chat/conversations/\(id)", method: "GET")
+    }
+
+    public func listMessages(conversationId: String, limit: Int = 50, before: String? = nil) async throws -> [ChatMessageDTO] {
+        var items = [URLQueryItem(name: "limit", value: String(limit))]
+        if let before, !before.isEmpty { items.append(URLQueryItem(name: "before", value: before)) }
+        return try await sendAuthenticated(path: "/api/v1/chat/conversations/\(conversationId)/messages", method: "GET", queryItems: items)
+    }
+
+    public func sendMessage(conversationId: String, body: String, clientMessageId: String) async throws -> ChatMessageDTO {
+        try await sendAuthenticated(
+            path: "/api/v1/chat/conversations/\(conversationId)/messages",
+            method: "POST",
+            body: SendMessageRequest(body: body, clientMessageId: clientMessageId)
+        )
+    }
+
+    public func markConversationRead(conversationId: String) async throws {
+        let _: EmptyData? = try await sendAuthenticatedOptional(
+            path: "/api/v1/chat/conversations/\(conversationId)/read",
+            method: "POST",
+            body: [String: String]()
+        )
+    }
+
+    public func mintChatWsTicket() async throws -> WsTicketResponse {
+        try await sendAuthenticated(path: "/api/v1/chat/ws-tickets", method: "POST", body: [String: String]())
+    }
+
+    func sendAuthenticatedOptionalNoBody<T: Decodable & Sendable>(
+        path: String,
+        method: String
+    ) async throws -> T? {
+        let response = try await executeAuthenticated(
+            path: path,
+            method: method,
+            queryItems: [],
+            body: nil,
+            allowRefreshRetry: true
+        )
+        return try Self.decodeOptionalEnvelope(T.self, from: response)
+    }
+
+    func sendAuthenticatedOptional<Body: Encodable, T: Decodable & Sendable>(
+        path: String,
+        method: String,
+        body: Body
+    ) async throws -> T? {
+        let data = try encoder.encode(body)
+        let response = try await executeAuthenticated(
+            path: path,
+            method: method,
+            queryItems: [],
+            body: data,
+            allowRefreshRetry: true
+        )
+        return try Self.decodeOptionalEnvelope(T.self, from: response)
+    }
+
     // MARK: - Request Execution Helpers
 
     public func makeRequest(
@@ -178,22 +365,6 @@ public final class APIClient: Sendable {
             allowRefreshRetry: allowRefreshRetry
         )
         return try Self.decodeEnvelope(T.self, from: response)
-    }
-
-    private func sendAuthenticatedOptional<Body: Encodable, T: Decodable & Sendable>(
-        path: String,
-        method: String,
-        body: Body
-    ) async throws -> T? {
-        let data = try encoder.encode(body)
-        let response = try await executeAuthenticated(
-            path: path,
-            method: method,
-            queryItems: [],
-            body: data,
-            allowRefreshRetry: true
-        )
-        return try Self.decodeOptionalEnvelope(T.self, from: response)
     }
 
     private func sendPublic<Body: Encodable, T: Decodable & Sendable>(
