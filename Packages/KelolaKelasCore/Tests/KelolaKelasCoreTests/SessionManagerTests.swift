@@ -3,7 +3,7 @@ import XCTest
 @testable import KelolaKelasCore
 
 final class SessionManagerTests: XCTestCase {
-    private func json(_ status: Int, _ body: String) -> HTTPResponseData {
+    private static func json(_ status: Int, _ body: String) -> HTTPResponseData {
         HTTPResponseData(statusCode: status, body: Data(body.utf8))
     }
 
@@ -14,14 +14,14 @@ final class SessionManagerTests: XCTestCase {
         )
         let transport = MockHTTPTransport { request in
             if request.url?.path == "/api/v1/auth/me" {
-                return self.json(
+                return Self.json(
                     200,
                     """
                     {"status":"success","data":{"user_id":"p-1","email":"ibu@kelolakelas.com","first_name":"Siti","last_name":"Rahma","is_parent":true,"is_platform_admin":false,"membership_count":0,"has_multiple_memberships":false}}
                     """
                 )
             }
-            return self.json(403, #"{"status":"error","message":"forbidden"}"#)
+            return Self.json(403, #"{"status":"error","message":"forbidden"}"#)
         }
         let client = APIClient(configuration: AppConfiguration(environment: .dev), tokenStore: store, transport: transport)
         let manager = SessionManager(apiClient: client)
@@ -44,16 +44,16 @@ final class SessionManagerTests: XCTestCase {
         let transport = MockHTTPTransport { request in
             switch request.url?.path {
             case "/api/v1/auth/me":
-                return self.json(
+                return Self.json(
                     200,
                     """
                     {"status":"success","data":{"user_id":"t-1","email":"guru@kelolakelas.com","first_name":"Andi","last_name":"Wijaya","is_parent":false,"is_platform_admin":false,"membership_count":0,"has_multiple_memberships":false}}
                     """
                 )
             case "/api/v1/auth/memberships":
-                return self.json(200, #"{"status":"success","data":[]}"#)
+                return Self.json(200, #"{"status":"success","data":[]}"#)
             default:
-                return self.json(404, #"{"status":"error","message":"not found"}"#)
+                return Self.json(404, #"{"status":"error","message":"not found"}"#)
             }
         }
         let client = APIClient(configuration: AppConfiguration(environment: .dev), tokenStore: store, transport: transport)
@@ -74,23 +74,23 @@ final class SessionManagerTests: XCTestCase {
         let transport = MockHTTPTransport { request in
             switch request.url?.path {
             case "/api/v1/auth/me":
-                return self.json(
+                return Self.json(
                     200,
                     """
                     {"status":"success","data":{"user_id":"t-1","email":"admin@kelolakelas.com","first_name":"Dina","last_name":"Putri","is_parent":false,"is_platform_admin":false,"tenant_id":"ten-1","membership_count":1,"has_multiple_memberships":false}}
                     """
                 )
             case "/api/v1/auth/memberships":
-                return self.json(
+                return Self.json(
                     200,
                     """
                     {"status":"success","data":[{"tenant_id":"ten-1","tenant_name":"Bimbel Maju","member_id":"mem-1","role_id":"role-1","role_name":"Admin"}]}
                     """
                 )
             case "/api/v1/members/me/membership":
-                return self.json(503, #"{"status":"error","message":"unavailable"}"#)
+                return Self.json(503, #"{"status":"error","message":"unavailable"}"#)
             default:
-                return self.json(404, #"{"status":"error","message":"not found"}"#)
+                return Self.json(404, #"{"status":"error","message":"not found"}"#)
             }
         }
         let client = APIClient(configuration: AppConfiguration(environment: .dev), tokenStore: store, transport: transport)
@@ -115,35 +115,35 @@ final class SessionManagerTests: XCTestCase {
         let transport = MockHTTPTransport { request in
             switch request.url?.path {
             case "/api/v1/auth/tenant":
-                return self.json(
+                return Self.json(
                     200,
                     """
                     {"status":"success","data":{"token":"jwt-ten-2","session_id":"sid-1","access_expires_at":"2026-12-31T00:00:00Z","membership":{"tenant_id":"ten-2","tenant_name":"Les Hebat","member_id":"mem-2","role_id":"role-2","role_name":"Teacher"}}}
                     """
                 )
             case "/api/v1/auth/me":
-                return self.json(
+                return Self.json(
                     200,
                     """
                     {"status":"success","data":{"user_id":"t-1","email":"guru@kelolakelas.com","first_name":"Andi","last_name":"Wijaya","is_parent":false,"is_platform_admin":false,"tenant_id":"ten-2","membership_count":2,"has_multiple_memberships":true}}
                     """
                 )
             case "/api/v1/auth/memberships":
-                return self.json(
+                return Self.json(
                     200,
                     """
                     {"status":"success","data":[{"tenant_id":"ten-1","tenant_name":"Bimbel Maju","member_id":"mem-1","role_id":"role-1","role_name":"Admin"},{"tenant_id":"ten-2","tenant_name":"Les Hebat","member_id":"mem-2","role_id":"role-2","role_name":"Teacher"}]}
                     """
                 )
             case "/api/v1/members/me/membership":
-                return self.json(
+                return Self.json(
                     200,
                     """
                     {"status":"success","data":{"member_id":"mem-2","role_id":"role-2","role_name":"Teacher","permissions":["chat:manage"]}}
                     """
                 )
             default:
-                return self.json(404, #"{"status":"error","message":"not found"}"#)
+                return Self.json(404, #"{"status":"error","message":"not found"}"#)
             }
         }
         let client = APIClient(configuration: AppConfiguration(environment: .dev), tokenStore: store, transport: transport)

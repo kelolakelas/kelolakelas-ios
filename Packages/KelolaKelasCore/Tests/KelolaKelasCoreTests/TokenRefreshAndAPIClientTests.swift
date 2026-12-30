@@ -14,16 +14,14 @@ final class MockHTTPTransport: HTTPTransport, @unchecked Sendable {
     }
 
     func send(_ request: URLRequest) async throws -> HTTPResponseData {
-        lock.lock()
-        recordedRequests.append(request)
-        lock.unlock()
+        lock.withLock {
+            recordedRequests.append(request)
+        }
         return try await handler(request)
     }
 
     var requests: [URLRequest] {
-        lock.lock()
-        defer { lock.unlock() }
-        return recordedRequests
+        lock.withLock { recordedRequests }
     }
 
     func count(path: String) -> Int {
@@ -38,16 +36,16 @@ final class MockPushAPI: PushTokenAPIProtocol, @unchecked Sendable {
     var shouldFailUnregister = false
 
     func registerPushToken(_ payload: PushTokenUpsertRequest) async throws {
-        lock.lock()
-        registeredPayloads.append(payload)
-        lock.unlock()
+        lock.withLock {
+            registeredPayloads.append(payload)
+        }
     }
 
     func unregisterPushToken(token: String?) async throws -> PushTokenDeleteResponse {
-        lock.lock()
-        unregisterCalls.append(token)
-        let fail = shouldFailUnregister
-        lock.unlock()
+        let fail = lock.withLock { () -> Bool in
+            unregisterCalls.append(token)
+            return shouldFailUnregister
+        }
         if fail {
             throw APIError.networkUnavailable
         }
@@ -55,11 +53,11 @@ final class MockPushAPI: PushTokenAPIProtocol, @unchecked Sendable {
     }
 }
 
-final class TokenRefreshAndAPIClientTests: XCTestCase {
-    private func jsonResponse(_ status: Int, _ body: String) -> HTTPResponseData {
-        HTTPResponseData(statusCode: status, body: Data(body.utf8))
-    }
+private func makeJSONResponse(_ status: Int, _ body: String) -> HTTPResponseData {
+    HTTPResponseData(statusCode: status, body: Data(body.utf8))
+}
 
+final class TokenRefreshAndAPIClientTests: XCTestCase {
     func testFiveConcurrent401RequestsTriggerSingleRefresh() async throws {
         let store = InMemoryTokenStore(
             initial: StoredTokens(
@@ -68,26 +66,26 @@ final class TokenRefreshAndAPIClientTests: XCTestCase {
                 sessionId: "sid-1"
             )
         )
-        let transport = MockHTTPTransport { [weak self] request in
+        let transport = MockHTTPTransport { request in
             let path = request.url?.path ?? ""
             if path == "/api/v1/auth/refresh" {
                 try await Task.sleep(nanoseconds: 80_000_000)
-                return self?.jsonResponse(
+                return makeJSONResponse(
                     200,
                     """
                     {"status":"success","data":{"token":"new-access","tenant_id":"00000000-0000-0000-0000-000000000000","session_id":"sid-1","refresh_token":"new-refresh","access_expires_at":"2026-12-31T00:00:00Z","refresh_expires_at":"2027-01-30T00:00:00Z"}}
                     """
-                ) ?? HTTPResponseData(statusCode: 500)
+                )
             }
             if request.value(forHTTPHeaderField: "Authorization") == "Bearer new-access" {
-                return self?.jsonResponse(
+                return makeJSONResponse(
                     200,
                     """
                     {"status":"success","data":{"user_id":"u-1","email":"parent@kelolakelas.com","first_name":"Budi","last_name":"Santoso","is_parent":true,"is_platform_admin":false,"membership_count":0,"has_multiple_memberships":false}}
                     """
-                ) ?? HTTPResponseData(statusCode: 500)
+                )
             }
-            return self?.jsonResponse(401, #"{"status":"error","message":"expired"}"#) ?? HTTPResponseData(statusCode: 401)
+            return makeJSONResponse(401, #"{"status":"error","message":"expired"}"#)
         }
 
         let client = APIClient(
@@ -122,11 +120,11 @@ final class TokenRefreshAndAPIClientTests: XCTestCase {
             initial: StoredTokens(accessToken: "old-access", refreshToken: "revoked-refresh", sessionId: "sid-1")
         )
         let expiredFlag = LockedBool()
-        let transport = MockHTTPTransport { [weak self] request in
+        let transport = MockHTTPTransport { request in
             if request.url?.path == "/api/v1/auth/refresh" {
-                return self?.jsonResponse(401, #"{"status":"error","message":"Invalid or expired refresh token"}"#) ?? HTTPResponseData(statusCode: 401)
+                return makeJSONResponse(401, #"{"status":"error","message":"Invalid or expired refresh token"}"#)
             }
-            return self?.jsonResponse(401, #"{"status":"error","message":"expired"}"#) ?? HTTPResponseData(statusCode: 401)
+            return makeJSONResponse(401, #"{"status":"error","message":"expired"}"#)
         }
         let client = APIClient(
             configuration: AppConfiguration(environment: .dev),
