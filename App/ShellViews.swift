@@ -6,46 +6,7 @@ struct ParentShellView: View {
     let user: AuthMeResponse
 
     var body: some View {
-        TabView {
-            NavigationStack {
-                VStack(spacing: 12) {
-                    Text("Halo, \(user.fullName)")
-                        .font(.title2.bold())
-                    Text("Ringkasan jadwal, progres belajar, dan tagihan anak Anda akan tersedia di sini.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                }
-                .padding()
-                .navigationTitle("Beranda")
-            }
-            .tabItem {
-                Label("Beranda", systemImage: "house")
-            }
-
-            NavigationStack {
-                Text("Daftar kelas dan pembayaran")
-                    .foregroundStyle(.secondary)
-                    .navigationTitle("Kelas & Tagihan")
-            }
-            .tabItem {
-                Label("Tagihan", systemImage: "creditcard")
-            }
-
-            NavigationStack {
-                Text("Pesan dan notifikasi")
-                    .foregroundStyle(.secondary)
-                    .navigationTitle("Chat")
-            }
-            .tabItem {
-                Label("Chat", systemImage: "bubble.left.and.bubble.right")
-            }
-
-            AccountSettingsView(sessionManager: sessionManager, user: user)
-                .tabItem {
-                    Label("Akun", systemImage: "person.circle")
-                }
-        }
+        ParentFeatureShellView(sessionManager: sessionManager, user: user)
     }
 }
 
