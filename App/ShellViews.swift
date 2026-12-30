@@ -17,73 +17,14 @@ struct TenantOpsShellView: View {
     let activeMembership: OwnMembershipResponse?
     let membershipError: String?
 
-    @State private var showingTenantSwitcher = false
-
     var body: some View {
-        TabView {
-            NavigationStack {
-                List {
-                    if let membershipError {
-                        Section {
-                            Text(membershipError)
-                                .font(.footnote)
-                                .foregroundStyle(.orange)
-                            Button("Muat Ulang Hak Akses") {
-                                Task { await sessionManager.retryMembershipLoad() }
-                            }
-                        }
-                    }
-
-                    Section("Ringkasan") {
-                        LabeledContent("Akun", value: user.fullName)
-                        if let activeMembership {
-                            LabeledContent("Peran", value: activeMembership.roleName)
-                        } else {
-                            LabeledContent("Peran", value: "Menunggu verifikasi izin")
-                        }
-                    }
-
-                    if memberships.count > 1 {
-                        Section {
-                            Button("Ganti Organisasi") {
-                                showingTenantSwitcher = true
-                            }
-                        }
-                    }
-
-                    if let activeMembership {
-                        Section("Modul Aktif") {
-                            Label("Sesi Mengajar Saya", systemImage: "calendar")
-                            if activeMembership.hasPermission("chat:manage") {
-                                Label("Chat & Persetujuan", systemImage: "bubble.left.and.bubble.right")
-                            }
-                            if activeMembership.hasPermission("report:read") {
-                                Label("Rapor Siswa", systemImage: "doc.text")
-                            }
-                            if activeMembership.hasPermission("member:read") {
-                                Label("Anggota Organisasi", systemImage: "person.3")
-                            }
-                        }
-                    }
-                }
-                .navigationTitle("Operasional")
-                .sheet(isPresented: $showingTenantSwitcher) {
-                    TenantSwitcherSheet(
-                        sessionManager: sessionManager,
-                        memberships: memberships,
-                        currentTenantId: user.tenantId
-                    )
-                }
-            }
-            .tabItem {
-                Label("Operasional", systemImage: "square.grid.2x2")
-            }
-
-            AccountSettingsView(sessionManager: sessionManager, user: user)
-                .tabItem {
-                    Label("Akun", systemImage: "person.circle")
-                }
-        }
+        TenantOpsFeatureShellView(
+            sessionManager: sessionManager,
+            user: user,
+            memberships: memberships,
+            activeMembership: activeMembership,
+            membershipError: membershipError
+        )
     }
 }
 
