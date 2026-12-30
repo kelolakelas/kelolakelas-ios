@@ -17,6 +17,15 @@ public struct SessionAttendeeDTO: Codable, Sendable, Equatable, Identifiable {
         case attendanceStatus = "attendance_status"
     }
 
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.enrollmentId = try c.decode(String.self, forKey: .enrollmentId)
+        self.studentId = try c.decodeIfPresent(String.self, forKey: .studentId) ?? ""
+        self.firstName = try c.decodeIfPresent(String.self, forKey: .firstName) ?? ""
+        self.lastName = try c.decodeIfPresent(String.self, forKey: .lastName) ?? ""
+        self.attendanceStatus = try c.decodeIfPresent(String.self, forKey: .attendanceStatus)
+    }
+
     public init(
         enrollmentId: String,
         studentId: String = "",
@@ -224,6 +233,26 @@ public struct ScheduleRequestDTO: Codable, Sendable, Equatable, Identifiable {
         case rejectionReason = "rejection_reason"
         case createdAt = "created_at"
         case updatedAt = "updated_at"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decode(String.self, forKey: .id)
+        self.tenantId = try c.decodeIfPresent(String.self, forKey: .tenantId) ?? ""
+        self.classId = try c.decodeIfPresent(String.self, forKey: .classId) ?? ""
+        self.studentId = try c.decodeIfPresent(String.self, forKey: .studentId) ?? ""
+        self.parentId = try c.decodeIfPresent(String.self, forKey: .parentId) ?? ""
+        self.status = try c.decodeIfPresent(String.self, forKey: .status) ?? "pending"
+        self.billingCycle = try c.decodeIfPresent(String.self, forKey: .billingCycle) ?? "monthly"
+        self.paymentMethod = try c.decodeIfPresent(String.self, forKey: .paymentMethod) ?? "VC"
+        self.privateSlotLimit = try c.decodeIfPresent(Int.self, forKey: .privateSlotLimit)
+        self.slots = try c.decodeIfPresent([ScheduleSlotDTO].self, forKey: .slots) ?? []
+        self.approvedSlots = try c.decodeIfPresent([ScheduleSlotDTO].self, forKey: .approvedSlots)
+        self.recommendedSlots = try c.decodeIfPresent([ScheduleSlotDTO].self, forKey: .recommendedSlots)
+        self.note = try c.decodeIfPresent(String.self, forKey: .note)
+        self.rejectionReason = try c.decodeIfPresent(String.self, forKey: .rejectionReason)
+        self.createdAt = try c.decodeIfPresent(String.self, forKey: .createdAt)
+        self.updatedAt = try c.decodeIfPresent(String.self, forKey: .updatedAt)
     }
 
     public init(
