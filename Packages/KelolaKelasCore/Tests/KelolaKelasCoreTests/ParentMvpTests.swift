@@ -46,7 +46,7 @@ final class ParentMvpTests: XCTestCase {
     func testStudentDobValidationRejectsFutureDateWIB() {
         let store = InMemoryTokenStore(initial: StoredTokens(accessToken: "jwt", refreshToken: "ref"))
         let api = APIClient(
-            configuration: AppConfiguration(environment: .dev),
+            configuration: AppConfiguration(environment: .production),
             tokenStore: store,
             transport: MockHTTPTransport { _ in parentJSON(200, #"{"status":"success","data":{"items":[],"pagination":{}}}"#) }
         )
@@ -131,7 +131,7 @@ final class ParentMvpTests: XCTestCase {
             return parentJSON(404, #"{"status":"error","message":"not found"}"#)
         }
         let store = InMemoryTokenStore(initial: StoredTokens(accessToken: "jwt", refreshToken: "ref"))
-        let api = APIClient(configuration: AppConfiguration(environment: .dev), tokenStore: store, transport: transport)
+        let api = APIClient(configuration: AppConfiguration(environment: .production), tokenStore: store, transport: transport)
         var counter = 0
         let controller = ChatController(api: api, idGenerator: {
             counter += 1
@@ -158,7 +158,7 @@ final class ParentMvpTests: XCTestCase {
         let catchUpCounter = LockedInt()
         let transport = MockWSTransport()
         let manager = ChatWebSocketManager(
-            apiBaseURL: URL(string: "https://dev-api.kelolakelas.com")!,
+            apiBaseURL: URL(string: "https://api.kelolakelas.com")!,
             mintTicket: { "ticket-\(ticketCounter.increment())" },
             restCatchUp: { catchUpCounter.increment() },
             transport: transport,
@@ -175,8 +175,8 @@ final class ParentMvpTests: XCTestCase {
         XCTAssertEqual(
             transport.connectedURLs.values,
             [
-                "wss://dev-api.kelolakelas.com/api/v1/chat/ws?ticket=ticket-1",
-                "wss://dev-api.kelolakelas.com/api/v1/chat/ws?ticket=ticket-2",
+                "wss://api.kelolakelas.com/api/v1/chat/ws?ticket=ticket-1",
+                "wss://api.kelolakelas.com/api/v1/chat/ws?ticket=ticket-2",
             ]
         )
     }

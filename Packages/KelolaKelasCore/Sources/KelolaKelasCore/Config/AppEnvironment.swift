@@ -1,16 +1,10 @@
 import Foundation
 
 public enum AppEnvironment: String, CaseIterable, Sendable {
-    case dev
-    case staging
     case production
 
     public var apiBaseURL: URL {
         switch self {
-        case .dev:
-            return URL(string: "https://dev-api.kelolakelas.com")!
-        case .staging:
-            return URL(string: "https://staging-api.kelolakelas.com")!
         case .production:
             return URL(string: "https://api.kelolakelas.com")!
         }
@@ -22,8 +16,6 @@ public enum AppEnvironment: String, CaseIterable, Sendable {
 
     public var displayName: String {
         switch self {
-        case .dev: return "Development"
-        case .staging: return "Staging"
         case .production: return "Production"
         }
     }
@@ -37,14 +29,11 @@ public enum AppEnvironment: String, CaseIterable, Sendable {
                 webBaseURL: URL(string: "https://www.kelolakelas.com")!
             )
         }
-        return AppConfiguration(environment: .dev)
+        return AppConfiguration(environment: .production)
     }
 
-    private static func inferEnvironment(from url: URL) -> AppEnvironment {
-        let host = url.host?.lowercased() ?? ""
-        if host.contains("dev-api") { return .dev }
-        if host.contains("staging-api") { return .staging }
-        return .production
+    private static func inferEnvironment(from _: URL) -> AppEnvironment {
+        .production
     }
 }
 
@@ -55,7 +44,7 @@ public struct AppConfiguration: Sendable, Equatable {
     public let appVersion: String
 
     public init(
-        environment: AppEnvironment = .dev,
+        environment: AppEnvironment = .production,
         apiBaseURL: URL? = nil,
         webBaseURL: URL? = nil,
         appVersion: String = "1.0.0"

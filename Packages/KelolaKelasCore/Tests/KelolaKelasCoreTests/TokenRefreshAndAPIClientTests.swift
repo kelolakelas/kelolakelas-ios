@@ -89,7 +89,7 @@ final class TokenRefreshAndAPIClientTests: XCTestCase {
         }
 
         let client = APIClient(
-            configuration: AppConfiguration(environment: .dev),
+            configuration: AppConfiguration(environment: .production),
             tokenStore: store,
             transport: transport
         )
@@ -127,7 +127,7 @@ final class TokenRefreshAndAPIClientTests: XCTestCase {
             return makeJSONResponse(401, #"{"status":"error","message":"expired"}"#)
         }
         let client = APIClient(
-            configuration: AppConfiguration(environment: .dev),
+            configuration: AppConfiguration(environment: .production),
             tokenStore: store,
             transport: transport,
             onSessionExpired: { expiredFlag.setTrue() }

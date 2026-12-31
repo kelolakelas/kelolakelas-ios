@@ -44,7 +44,7 @@ final class TenantOpsMvpTests: XCTestCase {
             return tenantJSON(404, #"{"status":"error","message":"not found"}"#)
         }
         let store = InMemoryTokenStore(initial: StoredTokens(accessToken: "jwt", refreshToken: "ref"))
-        let api = APIClient(configuration: AppConfiguration(environment: .dev), tokenStore: store, transport: transport)
+        let api = APIClient(configuration: AppConfiguration(environment: .production), tokenStore: store, transport: transport)
         let gate = PermissionGate.from(OwnMembershipResponse(memberId: "m1", roleId: "r1", roleName: "Teacher", permissions: ["schedule:read", "attendance:create"]))
         let controller = TeacherSessionsController(api: api)
 
@@ -70,7 +70,7 @@ final class TenantOpsMvpTests: XCTestCase {
             return tenantJSON(404, #"{"status":"error","message":"not found"}"#)
         }
         let store = InMemoryTokenStore(initial: StoredTokens(accessToken: "jwt", refreshToken: "ref"))
-        let api = APIClient(configuration: AppConfiguration(environment: .dev), tokenStore: store, transport: transport)
+        let api = APIClient(configuration: AppConfiguration(environment: .production), tokenStore: store, transport: transport)
         let gate = PermissionGate.from(OwnMembershipResponse(memberId: "m1", roleId: "r1", roleName: "Admin", permissions: ["enrollment:read", "enrollment:update"]))
         let controller = TenantScheduleRequestsController(api: api)
 

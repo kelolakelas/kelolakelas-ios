@@ -5,7 +5,7 @@ KelolaKelas unified native iOS app (**Swift 6 / SwiftUI / Swift Concurrency**) f
 - **Bundle ID:** `com.kelolakelas.app`
 - **Minimum iOS:** `17.0`
 - **Universal Links:** `applinks:www.kelolakelas.com`, `applinks:kelolakelas.com` (fallback scheme `kelolakelas://`)
-- **Environments:** `dev` (`https://dev-api.kelolakelas.com`), `staging` (`https://staging-api.kelolakelas.com`), `production` (`https://api.kelolakelas.com`)
+- **Environment:** `production` (`https://api.kelolakelas.com`)
 
 ## Structure
 
