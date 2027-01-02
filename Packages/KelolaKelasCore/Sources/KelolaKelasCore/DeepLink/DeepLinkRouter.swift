@@ -3,14 +3,16 @@ import Foundation
 public enum AppRoute: Equatable, Sendable {
     case resetPassword(token: String)
     case invitation(token: String)
+    case catalogClass(classId: String)
+    case tenantPublic(tenantId: String)
     case parentEnrollments(enrollmentId: String?)
     case parentChat(conversationId: String?)
 
     public var requiresAuthentication: Bool {
         switch self {
-        case .resetPassword:
+        case .resetPassword, .invitation, .catalogClass, .tenantPublic:
             return false
-        case .invitation, .parentEnrollments, .parentChat:
+        case .parentEnrollments, .parentChat:
             return true
         }
     }
@@ -55,10 +57,10 @@ public enum DeepLinkParser {
         }
 
         if segments.count == 2, segments[0] == "invitations" {
-            if segments[1] == "accept", let token = nonEmpty(query["token"]) {
+            if segments[1] == "accept" || segments[1] == "verify", let token = nonEmpty(query["token"]) {
                 return .invitation(token: token)
             }
-            if let token = nonEmpty(segments[1]), token != "accept" {
+            if let token = nonEmpty(segments[1]), segments[1] != "accept", segments[1] != "verify" {
                 return .invitation(token: token)
             }
         }
@@ -67,12 +69,20 @@ public enum DeepLinkParser {
             return .invitation(token: token)
         }
 
+        if segments.count == 2, segments[0] == "kelas", let classId = nonEmpty(segments[1]) {
+            return .catalogClass(classId: classId)
+        }
+
+        if segments.count == 2, segments[0] == "tenant", let tenantId = nonEmpty(segments[1]) {
+            return .tenantPublic(tenantId: tenantId)
+        }
+
         if segments == ["dashboard", "parent", "enrollments"] {
             return .parentEnrollments(enrollmentId: nonEmpty(query["enrollment_id"] ?? query["id"]))
         }
 
         if segments == ["dashboard", "parent", "chat"] {
-            return .parentChat(conversationId: nonEmpty(query["conversation_id"] ?? query["id"]))
+            return .parentChat(conversationId: nonEmpty(query["conversation_id"] ?? query["conversation"] ?? query["id"]))
         }
 
         return nil

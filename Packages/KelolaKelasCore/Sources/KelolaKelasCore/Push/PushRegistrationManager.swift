@@ -66,7 +66,9 @@ public actor PushRegistrationManager {
 
     /// Best-effort server token revocation before logout. Always resets local tracking.
     public func unregisterBeforeLogout() async {
-        let tokenToDelete = registeredToken ?? latestDeviceToken
+        guard let tokenToDelete = registeredToken ?? latestDeviceToken else {
+            return
+        }
         registeredToken = nil
         do {
             _ = try await api.unregisterPushToken(token: tokenToDelete)

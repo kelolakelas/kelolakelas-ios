@@ -111,6 +111,21 @@ public struct SendMessageRequest: Codable, Sendable {
     }
 }
 
+public struct CreateConversationRequest: Codable, Sendable {
+    public let kind: String
+    public let subjectId: String?
+
+    enum CodingKeys: String, CodingKey {
+        case kind
+        case subjectId = "subject_id"
+    }
+
+    public init(kind: String, subjectId: String? = nil) {
+        self.kind = kind
+        self.subjectId = subjectId
+    }
+}
+
 public struct WsTicketResponse: Codable, Sendable, Equatable {
     public let ticket: String
     public let expiresAt: String

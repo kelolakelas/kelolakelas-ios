@@ -4,36 +4,33 @@ public enum AppEnvironment: String, CaseIterable, Sendable {
     case production
 
     public var apiBaseURL: URL {
-        switch self {
-        case .production:
-            return URL(string: "https://api.kelolakelas.com")!
-        }
+        URL(string: "https://api.kelolakelas.com")!
     }
 
     public var webBaseURL: URL {
         URL(string: "https://www.kelolakelas.com")!
     }
 
-    public var displayName: String {
-        switch self {
-        case .production: return "Production"
-        }
-    }
+    public var displayName: String { "Production" }
 
-    public static func from(apiBaseURLString: String?) -> AppConfiguration {
-        let trimmed = apiBaseURLString?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if let url = URL(string: trimmed), let scheme = url.scheme, scheme == "https" || scheme == "http", url.host != nil {
-            return AppConfiguration(
-                environment: inferEnvironment(from: url),
-                apiBaseURL: url,
-                webBaseURL: URL(string: "https://www.kelolakelas.com")!
-            )
+    public static func from(apiBaseURLString: String?, webBaseURLString: String? = nil) -> AppConfiguration {
+        let trimmedAPI = apiBaseURLString?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let apiURL: URL
+        if let url = URL(string: trimmedAPI), let scheme = url.scheme, scheme == "https" || scheme == "http", url.host != nil {
+            apiURL = url
+        } else {
+            apiURL = URL(string: "https://api.kelolakelas.com")!
         }
-        return AppConfiguration(environment: .production)
-    }
 
-    private static func inferEnvironment(from _: URL) -> AppEnvironment {
-        .production
+        let trimmedWeb = webBaseURLString?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let webURL: URL
+        if let url = URL(string: trimmedWeb), let scheme = url.scheme, scheme == "https" || scheme == "http", url.host != nil {
+            webURL = url
+        } else {
+            webURL = URL(string: "https://www.kelolakelas.com")!
+        }
+
+        return AppConfiguration(environment: .production, apiBaseURL: apiURL, webBaseURL: webURL)
     }
 }
 
