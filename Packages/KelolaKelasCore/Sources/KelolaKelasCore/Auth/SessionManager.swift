@@ -11,6 +11,7 @@ public enum SessionState: Equatable, Sendable {
         activeMembership: OwnMembershipResponse?,
         membershipError: String?
     )
+    case platformAdminWebOnly(user: AuthMeResponse)
     case noActiveMemberships(user: AuthMeResponse)
 }
 
@@ -19,18 +20,23 @@ public final class SessionManager: ObservableObject {
     @Published public private(set) var state: SessionState = .booting
     @Published public private(set) var isBusy = false
     @Published public var bannerMessage: String?
+    @Published public var bannerIsError = true
+    @Published public private(set) var pendingPushTarget: PushDeepLinkTarget?
+    @Published public private(set) var pendingCrossTenantSwitch: (tenantId: String, target: PushDeepLinkTarget)?
 
     public let apiClient: APIClient
     public let tokenStore: TokenStoreProtocol
     public let pushManager: PushRegistrationManager
     public let deepLinkRouter: DeepLinkRouter
+    public let cacheStore: LocalCacheStoreProtocol
 
-    private var tenantTeardownHandlers: [@MainActor () -> Void] = []
+    private var tenantTeardownHandlers: [UUID: @MainActor () -> Void] = [:]
 
     public init(
         apiClient: APIClient,
         pushManager: PushRegistrationManager? = nil,
-        deepLinkRouter: DeepLinkRouter? = nil
+        deepLinkRouter: DeepLinkRouter? = nil,
+        cacheStore: LocalCacheStoreProtocol = InMemoryLocalCacheStore()
     ) {
         self.apiClient = apiClient
         self.tokenStore = apiClient.tokenStore
@@ -39,6 +45,7 @@ public final class SessionManager: ObservableObject {
             appVersion: apiClient.configuration.appVersion
         )
         self.deepLinkRouter = deepLinkRouter ?? DeepLinkRouter()
+        self.cacheStore = cacheStore
     }
 
     public func wireExpirationHandler() async {
@@ -47,8 +54,71 @@ public final class SessionManager: ObservableObject {
         }
     }
 
-    public func registerTenantTeardown(_ handler: @escaping @MainActor () -> Void) {
-        tenantTeardownHandlers.append(handler)
+    @discardableResult
+    public func registerTenantTeardown(_ handler: @escaping @MainActor () -> Void) -> UUID {
+        let id = UUID()
+        tenantTeardownHandlers[id] = handler
+        return id
+    }
+
+    public func unregisterTenantTeardown(_ id: UUID) {
+        tenantTeardownHandlers.removeValue(forKey: id)
+    }
+
+    public var isAuthenticated: Bool {
+        switch state {
+        case .parent, .tenantOps, .platformAdminWebOnly, .noActiveMemberships: return true
+        default: return false
+        }
+    }
+
+    public var activeTenantId: String? {
+        if case .tenantOps(let user, _, _, _) = state { return user.tenantId }
+        return nil
+    }
+
+    public func clearBanner() {
+        bannerMessage = nil
+    }
+
+    public func setInfoBanner(_ message: String) {
+        bannerIsError = false
+        bannerMessage = message
+    }
+
+    public func setErrorBanner(_ message: String) {
+        bannerIsError = true
+        bannerMessage = message
+    }
+
+    public func handlePushPayload(_ data: [String: String]) {
+        guard let target = ChatController.routeFromPushPayload(data) else { return }
+        switch CrossTenantPushHandler.evaluate(target: target, activeTenantId: activeTenantId) {
+        case .openDirectly:
+            pendingCrossTenantSwitch = nil
+            pendingPushTarget = target
+        case .requireTenantSwitch(let targetTenantId, let routed):
+            pendingCrossTenantSwitch = (targetTenantId, routed)
+        }
+    }
+
+    public func consumePendingPushTarget() -> PushDeepLinkTarget? {
+        let value = pendingPushTarget
+        pendingPushTarget = nil
+        return value
+    }
+
+    public func dismissCrossTenantSwitch() {
+        pendingCrossTenantSwitch = nil
+    }
+
+    public func confirmCrossTenantSwitch() async {
+        guard let pending = pendingCrossTenantSwitch else { return }
+        pendingCrossTenantSwitch = nil
+        await switchTenant(to: pending.tenantId)
+        if activeTenantId == pending.tenantId {
+            pendingPushTarget = pending.target
+        }
     }
 
     public func bootstrap() async {
@@ -65,14 +135,13 @@ public final class SessionManager: ObservableObject {
         } catch let error as APIError where error.isAuthFailure {
             await handleSessionExpired()
         } catch {
-            // Network/5xx must NOT wipe Keychain — let user retry cleanly.
             state = .bootstrapError(message: ErrorMapper.userMessage(for: error))
         }
     }
 
     public func login(email: String, password: String) async {
         isBusy = true
-        bannerMessage = nil
+        clearBanner()
         defer { isBusy = false }
 
         do {
@@ -88,43 +157,30 @@ public final class SessionManager: ObservableObject {
             let me = try await apiClient.fetchMe()
             await finishBootstrap(for: me)
         } catch {
-            bannerMessage = ErrorMapper.userMessage(for: error)
+            setErrorBanner(ErrorMapper.userMessage(for: error))
         }
     }
 
-    public func registerParent(
-        email: String,
-        password: String,
-        firstName: String,
-        lastName: String,
-        phone: String?
-    ) async -> Bool {
+    public func registerParent(email: String, password: String, firstName: String, lastName: String, phone: String?) async -> Bool {
         isBusy = true
-        bannerMessage = nil
+        clearBanner()
         defer { isBusy = false }
 
         do {
             _ = try await apiClient.register(
-                RegisterRequest(
-                    email: email,
-                    password: password,
-                    firstName: firstName,
-                    lastName: lastName,
-                    phone: phone,
-                    isParent: true
-                )
+                RegisterRequest(email: email, password: password, firstName: firstName, lastName: lastName, phone: phone, isParent: true)
             )
-            bannerMessage = "Akun berhasil dibuat. Silakan masuk."
+            setInfoBanner("Akun berhasil dibuat. Silakan masuk.")
             return true
         } catch {
-            bannerMessage = ErrorMapper.userMessage(for: error)
+            setErrorBanner(ErrorMapper.userMessage(for: error))
             return false
         }
     }
 
     public func registerTenant(_ payload: RegisterTenantRequest) async -> Bool {
         isBusy = true
-        bannerMessage = nil
+        clearBanner()
         defer { isBusy = false }
 
         do {
@@ -142,52 +198,55 @@ public final class SessionManager: ObservableObject {
                 let me = try await apiClient.fetchMe()
                 await finishBootstrap(for: me)
             } else {
-                bannerMessage = "Organisasi berhasil dibuat. Silakan masuk."
+                setInfoBanner("Organisasi berhasil dibuat. Silakan masuk.")
             }
             return true
         } catch {
-            bannerMessage = ErrorMapper.userMessage(for: error)
+            setErrorBanner(ErrorMapper.userMessage(for: error))
             return false
         }
     }
 
     public func requestPasswordReset(email: String) async -> Bool {
         isBusy = true
-        bannerMessage = nil
+        clearBanner()
         defer { isBusy = false }
 
         do {
             try await apiClient.requestPasswordReset(email: email)
-            bannerMessage = "Jika email terdaftar, tautan reset kata sandi telah dikirim."
+            setInfoBanner("Jika email terdaftar, tautan reset kata sandi telah dikirim.")
             return true
         } catch {
-            bannerMessage = ErrorMapper.userMessage(for: error)
+            setErrorBanner(ErrorMapper.userMessage(for: error))
             return false
         }
     }
 
     public func confirmPasswordReset(token: String, password: String) async -> Bool {
         isBusy = true
-        bannerMessage = nil
+        clearBanner()
         defer { isBusy = false }
 
         do {
             try await apiClient.confirmPasswordReset(token: token, password: password)
+            await pushManager.unregisterBeforeLogout()
             await apiClient.refreshCoordinator.invalidateForLogout()
             runTenantTeardown()
-            deepLinkRouter.clearActiveRoute()
+            await cacheStore.clearAll()
+            deepLinkRouter.clearAll()
             state = .unauthenticated(message: "Kata sandi berhasil diperbarui. Silakan masuk kembali.")
             return true
         } catch {
-            bannerMessage = ErrorMapper.userMessage(for: error)
+            setErrorBanner(ErrorMapper.userMessage(for: error))
             return false
         }
     }
 
     public func switchTenant(to tenantId: String) async {
         isBusy = true
-        bannerMessage = nil
+        clearBanner()
         defer { isBusy = false }
+        var tokenSwapped = false
 
         do {
             let switched = try await apiClient.switchTenant(tenantId: tenantId)
@@ -195,18 +254,33 @@ public final class SessionManager: ObservableObject {
                 await handleSessionExpired()
                 return
             }
-            // Clear all old tenant state/caches/sockets BEFORE exposing the new tenant context.
             runTenantTeardown()
+            await cacheStore.clearAll()
             let updated = existing.updatingAccessToken(
                 switched.token,
                 sessionId: switched.sessionId,
                 accessExpiresAt: switched.accessExpiresAt
             )
             try tokenStore.save(updated)
+            tokenSwapped = true
             let me = try await apiClient.fetchMe()
             await finishBootstrap(for: me)
+        } catch let error as APIError where error.isAuthFailure {
+            await handleSessionExpired()
         } catch {
-            bannerMessage = ErrorMapper.userMessage(for: error)
+            if tokenSwapped {
+                state = .bootstrapError(message: ErrorMapper.userMessage(for: error))
+            } else {
+                setErrorBanner(ErrorMapper.userMessage(for: error))
+            }
+        }
+    }
+
+    public func refreshAfterInvitationAccepted(tenantId: String? = nil) async {
+        if let tenantId, !tenantId.isEmpty {
+            await switchTenant(to: tenantId)
+        } else {
+            await bootstrap()
         }
     }
 
@@ -230,20 +304,26 @@ public final class SessionManager: ObservableObject {
         }
         await apiClient.refreshCoordinator.invalidateForLogout()
         runTenantTeardown()
+        await cacheStore.clearAll()
         deepLinkRouter.clearAll()
+        pendingPushTarget = nil
+        pendingCrossTenantSwitch = nil
+        clearBanner()
         state = .unauthenticated(message: nil)
     }
 
     private func handleSessionExpired() async {
         await apiClient.refreshCoordinator.invalidateForLogout()
         runTenantTeardown()
+        await cacheStore.clearAll()
         deepLinkRouter.clearAll()
+        pendingPushTarget = nil
+        pendingCrossTenantSwitch = nil
         state = .unauthenticated(message: ErrorMapper.userMessage(for: APIError.sessionExpired))
     }
 
     private func finishBootstrap(for me: AuthMeResponse) async {
         if me.isParent {
-            // Parents never call /auth/memberships or /members/me/membership (those return 403).
             state = .parent(user: me)
         } else {
             await loadTenantShell(for: me)
@@ -267,19 +347,25 @@ public final class SessionManager: ObservableObject {
         }
 
         if memberships.isEmpty && membershipError == nil {
-            state = .noActiveMemberships(user: me)
+            if me.isPlatformAdmin {
+                state = .platformAdminWebOnly(user: me)
+            } else {
+                state = .noActiveMemberships(user: me)
+            }
             return
         }
 
-        do {
-            activeMembership = try await apiClient.fetchOwnMembership()
-        } catch let error as APIError where error.isAuthFailure {
-            await handleSessionExpired()
-            return
-        } catch {
-            // Fail-closed: navigation hides permission-gated items until verified.
-            activeMembership = nil
-            membershipError = ErrorMapper.userMessage(for: error)
+        // Do not overwrite membershipError from fetchMemberships() with a second call.
+        if membershipError == nil {
+            do {
+                activeMembership = try await apiClient.fetchOwnMembership()
+            } catch let error as APIError where error.isAuthFailure {
+                await handleSessionExpired()
+                return
+            } catch {
+                activeMembership = nil
+                membershipError = ErrorMapper.userMessage(for: error)
+            }
         }
 
         state = .tenantOps(
@@ -291,7 +377,8 @@ public final class SessionManager: ObservableObject {
     }
 
     private func runTenantTeardown() {
-        for handler in tenantTeardownHandlers {
+        let handlers = Array(tenantTeardownHandlers.values)
+        for handler in handlers {
             handler()
         }
     }

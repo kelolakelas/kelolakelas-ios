@@ -1,36 +1,26 @@
-import KelolaKelasCore
 import SwiftUI
+import KelolaKelasCore
 
 struct AuthFlowView: View {
     @ObservedObject var sessionManager: SessionManager
-    let initialBanner: String?
-
-    @State private var showingRegister = false
-    @State private var showingForgotPassword = false
+    let initialMessage: String?
+    var onOpenCatalog: () -> Void
 
     var body: some View {
         NavigationStack {
             LoginView(
                 sessionManager: sessionManager,
-                initialBanner: initialBanner,
-                onOpenRegister: { showingRegister = true },
-                onOpenForgotPassword: { showingForgotPassword = true }
+                initialMessage: initialMessage,
+                onOpenCatalog: onOpenCatalog
             )
-            .navigationDestination(isPresented: $showingRegister) {
-                RegisterView(sessionManager: sessionManager)
-            }
-            .navigationDestination(isPresented: $showingForgotPassword) {
-                ForgotPasswordView(sessionManager: sessionManager)
-            }
         }
     }
 }
 
 struct LoginView: View {
     @ObservedObject var sessionManager: SessionManager
-    let initialBanner: String?
-    let onOpenRegister: () -> Void
-    let onOpenForgotPassword: () -> Void
+    let initialMessage: String?
+    var onOpenCatalog: () -> Void
 
     @State private var email = ""
     @State private var password = ""
@@ -38,56 +28,53 @@ struct LoginView: View {
     var body: some View {
         Form {
             Section {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("KelolaKelas")
-                        .font(.largeTitle.bold())
-                    Text("Satu aplikasi untuk Orang Tua, Pengajar, dan Admin.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 8)
+                KelolaKelasBrandHeader(subtitle: "Masuk ke akun Anda")
+                    .padding(.vertical, 6)
             }
 
-            if let message = sessionManager.bannerMessage ?? initialBanner {
+            if let message = sessionManager.bannerMessage ?? initialMessage {
                 Section {
-                    Text(message)
-                        .font(.footnote)
-                        .foregroundStyle(.red)
+                    FeedbackBanner(
+                        message: message,
+                        isError: sessionManager.bannerMessage != nil ? sessionManager.bannerIsError : false
+                    )
                 }
             }
 
-            Section("Masuk ke Akun") {
+            Section {
                 TextField("Email", text: $email)
-                    .textContentType(.emailAddress)
-                    .keyboardType(.emailAddress)
                     .textInputAutocapitalization(.never)
+                    .keyboardType(.emailAddress)
                     .autocorrectionDisabled()
-                SecureField("Kata sandi", text: $password)
-                    .textContentType(.password)
+                SecureField("Kata Sandi", text: $password)
             }
 
             Section {
                 Button {
                     Task { await sessionManager.login(email: email, password: password) }
                 } label: {
-                    HStack {
-                        Spacer()
-                        if sessionManager.isBusy {
-                            ProgressView()
-                        } else {
-                            Text("Masuk").bold()
-                        }
-                        Spacer()
+                    if sessionManager.isBusy {
+                        ProgressView().frame(maxWidth: .infinity)
+                    } else {
+                        Text("Masuk").frame(maxWidth: .infinity)
                     }
                 }
                 .disabled(sessionManager.isBusy || email.isEmpty || password.isEmpty)
+            }
 
-                Button("Lupa kata sandi?", action: onOpenForgotPassword)
-                Button("Belum punya akun? Daftar", action: onOpenRegister)
+            Section {
+                NavigationLink("Daftar Akun Baru") {
+                    RegisterView(sessionManager: sessionManager)
+                }
+                NavigationLink("Lupa Kata Sandi?") {
+                    ForgotPasswordView(sessionManager: sessionManager)
+                }
+                Button("Jelajahi Katalog Kelas") {
+                    onOpenCatalog()
+                }
             }
         }
-        .navigationTitle("Masuk")
-        .navigationBarHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
     }
 }
 
@@ -95,11 +82,11 @@ struct RegisterView: View {
     @ObservedObject var sessionManager: SessionManager
     @Environment(\.dismiss) private var dismiss
 
-    @State private var isParent = true
+    @State private var isTenantMode = false
     @State private var firstName = ""
     @State private var lastName = ""
-    @State private var phone = ""
     @State private var email = ""
+    @State private var phone = ""
     @State private var password = ""
     @State private var tenantName = ""
     @State private var tenantPhone = ""
@@ -107,46 +94,58 @@ struct RegisterView: View {
 
     var body: some View {
         Form {
-            Section("Jenis Akun") {
-                Picker("Peran", selection: $isParent) {
-                    Text("Orang Tua").tag(true)
-                    Text("Organisasi / Les").tag(false)
-                }
-                .pickerStyle(.segmented)
+            Picker("Jenis Akun", selection: $isTenantMode) {
+                Text("Orang Tua").tag(false)
+                Text("Lembaga").tag(true)
+            }
+            .pickerStyle(.segmented)
+
+            if let msg = sessionManager.bannerMessage {
+                FeedbackBanner(message: msg, isError: sessionManager.bannerIsError)
             }
 
-            if let message = sessionManager.bannerMessage {
-                Section {
-                    Text(message).font(.footnote)
+            if isTenantMode {
+                Section("Informasi Lembaga") {
+                    TextField("Nama Lembaga", text: $tenantName)
+                    TextField("Telepon Lembaga (opsional)", text: $tenantPhone)
+                        .keyboardType(.phonePad)
+                    TextField("Alamat Lembaga (opsional)", text: $tenantAddress)
                 }
             }
 
             Section("Data Diri") {
-                TextField("Nama depan", text: $firstName)
-                TextField("Nama belakang", text: $lastName)
+                TextField("Nama Depan", text: $firstName)
+                TextField("Nama Belakang", text: $lastName)
+                TextField("Email", text: $email)
+                    .textInputAutocapitalization(.never)
+                    .keyboardType(.emailAddress)
+                    .autocorrectionDisabled()
                 TextField("Nomor HP (opsional)", text: $phone)
                     .keyboardType(.phonePad)
-                TextField("Email", text: $email)
-                    .keyboardType(.emailAddress)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                SecureField("Kata sandi (min. 6 karakter)", text: $password)
-            }
-
-            if !isParent {
-                Section("Data Organisasi") {
-                    TextField("Nama organisasi / bimbel", text: $tenantName)
-                    TextField("Telepon organisasi (opsional)", text: $tenantPhone)
-                        .keyboardType(.phonePad)
-                    TextField("Alamat (opsional)", text: $tenantAddress)
-                }
+                SecureField("Kata Sandi (min. 6 karakter)", text: $password)
             }
 
             Section {
-                Button {
+                Button("Daftar") {
                     Task {
                         let ok: Bool
-                        if isParent {
+                        if isTenantMode {
+                            let cleanPhone = phone.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let cleanTPhone = tenantPhone.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let cleanTAddr = tenantAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+                            ok = await sessionManager.registerTenant(
+                                RegisterTenantRequest(
+                                    email: email.trimmingCharacters(in: .whitespacesAndNewlines),
+                                    password: password,
+                                    firstName: firstName.trimmingCharacters(in: .whitespacesAndNewlines),
+                                    lastName: lastName.trimmingCharacters(in: .whitespacesAndNewlines),
+                                    phone: cleanPhone.isEmpty ? nil : cleanPhone,
+                                    tenantName: tenantName.trimmingCharacters(in: .whitespacesAndNewlines),
+                                    tenantPhone: cleanTPhone.isEmpty ? nil : cleanTPhone,
+                                    tenantAddress: cleanTAddr.isEmpty ? nil : cleanTAddr
+                                )
+                            )
+                        } else {
                             ok = await sessionManager.registerParent(
                                 email: email,
                                 password: password,
@@ -154,45 +153,15 @@ struct RegisterView: View {
                                 lastName: lastName,
                                 phone: phone.isEmpty ? nil : phone
                             )
-                            if ok { dismiss() }
-                        } else {
-                            ok = await sessionManager.registerTenant(
-                                RegisterTenantRequest(
-                                    email: email,
-                                    password: password,
-                                    firstName: firstName,
-                                    lastName: lastName,
-                                    phone: phone.isEmpty ? nil : phone,
-                                    tenantName: tenantName,
-                                    tenantPhone: tenantPhone.isEmpty ? nil : tenantPhone,
-                                    tenantAddress: tenantAddress.isEmpty ? nil : tenantAddress
-                                )
-                            )
-                            if ok { dismiss() }
                         }
-                    }
-                } label: {
-                    HStack {
-                        Spacer()
-                        if sessionManager.isBusy {
-                            ProgressView()
-                        } else {
-                            Text("Daftar").bold()
-                        }
-                        Spacer()
+                        if ok && !isTenantMode { dismiss() }
                     }
                 }
-                .disabled(
-                    sessionManager.isBusy ||
-                        firstName.isEmpty ||
-                        lastName.isEmpty ||
-                        email.isEmpty ||
-                        password.count < 6 ||
-                        (!isParent && tenantName.isEmpty)
-                )
+                .disabled(sessionManager.isBusy || firstName.isEmpty || email.isEmpty || password.count < 6 || (isTenantMode && tenantName.isEmpty))
             }
         }
-        .navigationTitle("Daftar")
+        .navigationTitle("Daftar Akun")
+        .onAppear { sessionManager.clearBanner() }
     }
 }
 
@@ -202,58 +171,171 @@ struct ForgotPasswordView: View {
 
     var body: some View {
         Form {
-            Section {
-                Text("Masukkan email akun Anda. Jika terdaftar, kami akan mengirim tautan untuk mengatur ulang kata sandi.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+            if let msg = sessionManager.bannerMessage {
+                FeedbackBanner(message: msg, isError: sessionManager.bannerIsError)
             }
-            if let message = sessionManager.bannerMessage {
-                Section {
-                    Text(message).font(.footnote)
-                }
+            TextField("Email terdaftar", text: $email)
+                .textInputAutocapitalization(.never)
+                .keyboardType(.emailAddress)
+            Button("Kirim Tautan Reset") {
+                Task { _ = await sessionManager.requestPasswordReset(email: email) }
             }
-            Section {
-                TextField("Email", text: $email)
-                    .keyboardType(.emailAddress)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                Button("Kirim Tautan Reset") {
-                    Task { _ = await sessionManager.requestPasswordReset(email: email) }
-                }
-                .disabled(sessionManager.isBusy || email.isEmpty)
-            }
+            .disabled(sessionManager.isBusy || email.isEmpty)
         }
         .navigationTitle("Lupa Kata Sandi")
+        .onAppear { sessionManager.clearBanner() }
     }
 }
 
 struct ResetPasswordView: View {
-    @ObservedObject var sessionManager: SessionManager
     let token: String
-    @State private var newPassword = ""
+    @ObservedObject var sessionManager: SessionManager
+    let onDone: () -> Void
+
+    @State private var password = ""
+    @State private var confirm = ""
 
     var body: some View {
         NavigationStack {
             Form {
-                if let message = sessionManager.bannerMessage {
-                    Section {
-                        Text(message).font(.footnote).foregroundStyle(.red)
+                if let msg = sessionManager.bannerMessage {
+                    FeedbackBanner(message: msg, isError: sessionManager.bannerIsError)
+                }
+                SecureField("Kata Sandi Baru", text: $password)
+                SecureField("Konfirmasi Kata Sandi", text: $confirm)
+                Button("Simpan Kata Sandi") {
+                    Task {
+                        if await sessionManager.confirmPasswordReset(token: token, password: password) {
+                            onDone()
+                        }
                     }
                 }
-                Section("Atur Ulang Kata Sandi") {
-                    SecureField("Kata sandi baru (min. 6 karakter)", text: $newPassword)
-                    Button("Simpan Kata Sandi Baru") {
-                        Task { _ = await sessionManager.confirmPasswordReset(token: token, password: newPassword) }
-                    }
-                    .disabled(sessionManager.isBusy || newPassword.count < 6)
+                .disabled(sessionManager.isBusy || password.count < 6 || password != confirm)
+            }
+            .navigationTitle("Atur Ulang Kata Sandi")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Tutup", action: onDone)
                 }
-                Section {
-                    Button("Batal") {
-                        sessionManager.deepLinkRouter.clearActiveRoute()
+            }
+        }
+    }
+}
+
+struct InvitationView: View {
+    let token: String
+    @ObservedObject var sessionManager: SessionManager
+    let onDone: () -> Void
+
+    @StateObject private var controller: InvitationController
+    @State private var firstName = ""
+    @State private var lastName = ""
+    @State private var password = ""
+
+    init(token: String, sessionManager: SessionManager, onDone: @escaping () -> Void) {
+        self.token = token
+        self.sessionManager = sessionManager
+        self.onDone = onDone
+        _controller = StateObject(wrappedValue: InvitationController(api: sessionManager.apiClient))
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if controller.isLoading { ProgressView() }
+                if let err = controller.errorMessage {
+                    FeedbackBanner(message: err, isError: true)
+                }
+                if let msg = controller.feedbackMessage {
+                    FeedbackBanner(message: msg, isError: false)
+                }
+                if let inv = controller.invitation {
+                    Section("Detail Undangan") {
+                        Text(inv.tenantName.isEmpty ? "Lembaga" : inv.tenantName).font(.headline)
+                        Text("Role: \(inv.roleName)")
+                        Text("Email: \(inv.email)").font(.footnote).foregroundStyle(.secondary)
+                    }
+
+                    if let accepted = controller.acceptedResult {
+                        Button("Masuk ke Lembaga") {
+                            Task {
+                                await sessionManager.refreshAfterInvitationAccepted(tenantId: accepted.tenantId)
+                                onDone()
+                            }
+                        }
+                    } else if controller.registeredSuccess {
+                        Button("Ke Halaman Masuk") {
+                            sessionManager.setInfoBanner("Akun berhasil dibuat. Silakan masuk.")
+                            onDone()
+                        }
+                    } else if inv.existingAccount {
+                        if sessionManager.isAuthenticated {
+                            Button("Terima Undangan") {
+                                Task { _ = await controller.acceptExistingAccount() }
+                            }
+                        } else {
+                            Text("Email ini sudah memiliki akun. Masuk terlebih dahulu untuk menerima undangan.")
+                                .font(.footnote)
+                            Button("Masuk Terlebih Dahulu", action: onDone)
+                        }
+                    } else {
+                        Section("Buat Akun Baru") {
+                            TextField("Nama Depan", text: $firstName)
+                            TextField("Nama Belakang", text: $lastName)
+                            SecureField("Kata Sandi (min. 6 karakter)", text: $password)
+                            Button("Buat Akun & Terima Undangan") {
+                                Task { _ = await controller.registerNewAccount(firstName: firstName, lastName: lastName, password: password) }
+                            }
+                            .disabled(firstName.isEmpty || password.count < 6 || controller.isLoading)
+                        }
                     }
                 }
             }
-            .navigationTitle("Reset Password")
+            .navigationTitle("Undangan Lembaga")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Tutup", action: onDone)
+                }
+            }
+            .task(id: token) {
+                await controller.verify(token: token)
+            }
+        }
+    }
+}
+
+struct PlatformAdminWebOnlyView: View {
+    let user: AuthMeResponse
+    @ObservedObject var sessionManager: SessionManager
+    @State private var showSafari = false
+
+    private var platformURL: URL {
+        sessionManager.apiClient.configuration.webBaseURL.appendingPathComponent("platform/login")
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 16) {
+                KelolaKelasBrandHeader(subtitle: "Portal Admin Platform")
+                Text("Halo, \(user.fullName)").font(.headline)
+                Text("Pengelolaan Admin Platform (2FA TOTP, konfigurasi biaya, persetujuan Creator & penarikan) hanya tersedia melalui portal Web.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Button("Buka Portal Platform di Web") {
+                    showSafari = true
+                }
+                .buttonStyle(.borderedProminent)
+                .frame(maxWidth: .infinity)
+                Button("Keluar", role: .destructive) {
+                    Task { await sessionManager.logout() }
+                }
+                .frame(maxWidth: .infinity)
+                Spacer()
+            }
+            .padding()
+            .sheet(isPresented: $showSafari) {
+                SafariWebView(url: platformURL)
+            }
         }
     }
 }

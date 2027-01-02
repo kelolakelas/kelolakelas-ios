@@ -1,139 +1,100 @@
-import KelolaKelasCore
 import SwiftUI
+import KelolaKelasCore
 
-struct ParentShellView: View {
-    @ObservedObject var sessionManager: SessionManager
+struct AccountSettingsView: View {
     let user: AuthMeResponse
+    @ObservedObject var sessionManager: SessionManager
 
     var body: some View {
-        ParentFeatureShellView(sessionManager: sessionManager, user: user)
+        Form {
+            Section("Profil") {
+                LabeledContent("Nama", value: user.fullName)
+                LabeledContent("Email", value: user.email)
+            }
+            Section("Sesi") {
+                Button("Keluar (Perangkat Ini)", role: .destructive) {
+                    Task { await sessionManager.logout(allDevices: false) }
+                }
+                Button("Keluar dari Semua Perangkat", role: .destructive) {
+                    Task { await sessionManager.logout(allDevices: true) }
+                }
+            }
+        }
+        .navigationTitle("Akun")
     }
 }
 
-struct TenantOpsShellView: View {
-    @ObservedObject var sessionManager: SessionManager
+struct NoActiveMembershipView: View {
     let user: AuthMeResponse
-    let memberships: [TenantMembershipChoice]
-    let activeMembership: OwnMembershipResponse?
-    let membershipError: String?
+    @ObservedObject var sessionManager: SessionManager
 
     var body: some View {
-        TenantOpsFeatureShellView(
-            sessionManager: sessionManager,
-            user: user,
-            memberships: memberships,
-            activeMembership: activeMembership,
-            membershipError: membershipError
-        )
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 16) {
+                KelolaKelasBrandHeader(subtitle: "Tidak Ada Keanggotaan Aktif")
+                Text("Halo, \(user.fullName)").font(.headline)
+                Text("Akun Anda belum terhubung ke lembaga aktif mana pun. Minta undangan dari admin lembaga atau coba muat ulang.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Button("Muat Ulang") {
+                    Task { await sessionManager.bootstrap() }
+                }
+                .buttonStyle(.borderedProminent)
+                Button("Keluar", role: .destructive) {
+                    Task { await sessionManager.logout() }
+                }
+                Spacer()
+            }
+            .padding()
+        }
     }
 }
 
 struct TenantSwitcherSheet: View {
-    @ObservedObject var sessionManager: SessionManager
     let memberships: [TenantMembershipChoice]
     let currentTenantId: String?
-
+    let onSelect: (TenantMembershipChoice) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var candidate: TenantMembershipChoice?
+    @State private var confirmTarget: TenantMembershipChoice?
 
     var body: some View {
         NavigationStack {
-            List(memberships) { choice in
+            List(memberships, id: \.tenantId) { choice in
                 Button {
-                    if choice.tenantId != currentTenantId {
-                        candidate = choice
-                    } else {
-                        dismiss()
-                    }
+                    confirmTarget = choice
                 } label: {
                     HStack {
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading) {
                             Text(choice.tenantName).font(.headline)
                             Text(choice.roleName).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
                         if choice.tenantId == currentTenantId {
-                            Image(systemName: "checkmark.circle.fill").foregroundStyle(.blue)
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(KelolaKelasColors.oliveText)
                         }
                     }
                 }
             }
-            .navigationTitle("Pilih Organisasi")
+            .navigationTitle("Pilih Lembaga")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Tutup") { dismiss() }
                 }
             }
             .alert(
-                "Ganti Organisasi?",
-                isPresented: Binding(
-                    get: { candidate != nil },
-                    set: { if !$0 { candidate = nil } }
-                ),
-                presenting: candidate
-            ) { target in
-                Button("Batal", role: .cancel) { candidate = nil }
-                Button("Ganti") {
-                    Task {
-                        await sessionManager.switchTenant(to: target.tenantId)
-                        candidate = nil
+                "Ganti ke \(confirmTarget?.tenantName ?? "")?",
+                isPresented: Binding(get: { confirmTarget != nil }, set: { if !$0 { confirmTarget = nil } })
+            ) {
+                Button("Beralih") {
+                    if let target = confirmTarget {
+                        onSelect(target)
                         dismiss()
                     }
                 }
-            } message: { target in
-                Text("Semua data sementara organisasi sebelumnya akan ditutup sebelum memuat \(target.tenantName).")
+                Button("Batal", role: .cancel) { confirmTarget = nil }
+            } message: {
+                Text("Sesi aktif akan beralih ke lembaga ini.")
             }
-        }
-    }
-}
-
-struct NoActiveMembershipView: View {
-    @ObservedObject var sessionManager: SessionManager
-    let user: AuthMeResponse
-
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 16) {
-                Image(systemName: "building.2")
-                    .font(.largeTitle)
-                    .foregroundStyle(.secondary)
-                Text("Belum Ada Organisasi Aktif")
-                    .font(.title3.bold())
-                Text("Akun \(user.email) belum terhubung dengan organisasi aktif. Terima undangan dari admin atau hubungi pengelola.")
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(.secondary)
-                Button("Keluar", role: .destructive) {
-                    Task { await sessionManager.logout() }
-                }
-                .buttonStyle(.bordered)
-            }
-            .padding()
-            .navigationTitle("KelolaKelas")
-        }
-    }
-}
-
-struct AccountSettingsView: View {
-    @ObservedObject var sessionManager: SessionManager
-    let user: AuthMeResponse
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("Profil") {
-                    LabeledContent("Nama", value: user.fullName)
-                    LabeledContent("Email", value: user.email)
-                }
-                Section {
-                    Button("Keluar dari Perangkat Ini", role: .destructive) {
-                        Task { await sessionManager.logout(allDevices: false) }
-                    }
-                    Button("Keluar dari Semua Perangkat", role: .destructive) {
-                        Task { await sessionManager.logout(allDevices: true) }
-                    }
-                }
-            }
-            .navigationTitle("Akun")
         }
     }
 }

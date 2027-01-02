@@ -319,7 +319,7 @@ public struct ReportDTO: Codable, Sendable, Equatable, Identifiable {
 }
 
 public struct PrivateScheduleDTO: Codable, Sendable, Equatable, Identifiable {
-    public let id: String?
+    public let scheduleId: String?
     public let dayOfWeek: Int
     public let startTime: String
     public let endTime: String
@@ -327,10 +327,11 @@ public struct PrivateScheduleDTO: Codable, Sendable, Equatable, Identifiable {
     public let validFrom: String?
     public let validUntil: String?
 
-    public var stableId: String { id ?? "\(dayOfWeek)-\(startTime)-\(endTime)" }
+    public var id: String { scheduleId ?? "\(dayOfWeek)-\(startTime)-\(endTime)" }
+    public var stableId: String { id }
 
     enum CodingKeys: String, CodingKey {
-        case id
+        case scheduleId = "id"
         case dayOfWeek = "day_of_week"
         case startTime = "start_time"
         case endTime = "end_time"
@@ -352,6 +353,8 @@ public struct EnrollmentDTO: Codable, Sendable, Equatable, Identifiable {
     public let privateSchedules: [PrivateScheduleDTO]?
     public let joinedAt: String?
     public let updatedAt: String?
+    public let classInfo: ClassSummaryDTO?
+    public let student: StudentDTO?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -365,6 +368,8 @@ public struct EnrollmentDTO: Codable, Sendable, Equatable, Identifiable {
         case privateSchedules = "private_schedules"
         case joinedAt = "joined_at"
         case updatedAt = "updated_at"
+        case classInfo = "class"
+        case student
     }
 
     public init(
@@ -378,7 +383,9 @@ public struct EnrollmentDTO: Codable, Sendable, Equatable, Identifiable {
         schedule: ScheduleSummaryDTO? = nil,
         privateSchedules: [PrivateScheduleDTO]? = nil,
         joinedAt: String? = nil,
-        updatedAt: String? = nil
+        updatedAt: String? = nil,
+        classInfo: ClassSummaryDTO? = nil,
+        student: StudentDTO? = nil
     ) {
         self.id = id
         self.tenantId = tenantId
@@ -391,6 +398,8 @@ public struct EnrollmentDTO: Codable, Sendable, Equatable, Identifiable {
         self.privateSchedules = privateSchedules
         self.joinedAt = joinedAt
         self.updatedAt = updatedAt
+        self.classInfo = classInfo
+        self.student = student
     }
 }
 
@@ -404,6 +413,9 @@ public struct BillingTransactionDTO: Codable, Sendable, Equatable, Identifiable 
     public let subtotalAmount: Int64
     public let discountAmount: Int64
     public let grossAmount: Int64
+    public let platformFee: Int64
+    public let paymentGatewayFee: Int64
+    public let netAmount: Int64
     public let currency: String
     public let status: String
     public let paymentMethod: String?
@@ -428,6 +440,9 @@ public struct BillingTransactionDTO: Codable, Sendable, Equatable, Identifiable 
         case subtotalAmount = "subtotal_amount"
         case discountAmount = "discount_amount"
         case grossAmount = "gross_amount"
+        case platformFee = "platform_fee"
+        case paymentGatewayFee = "payment_gateway_fee"
+        case netAmount = "net_amount"
         case currency
         case status
         case paymentMethod = "payment_method"
@@ -443,6 +458,35 @@ public struct BillingTransactionDTO: Codable, Sendable, Equatable, Identifiable 
         case reconciliationStatus = "reconciliation_status"
     }
 
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decode(String.self, forKey: .id)
+        self.merchantOrderId = try c.decodeIfPresent(String.self, forKey: .merchantOrderId)
+        self.tenantId = try c.decodeIfPresent(String.self, forKey: .tenantId) ?? ""
+        self.parentId = try c.decodeIfPresent(String.self, forKey: .parentId) ?? ""
+        self.studentId = try c.decodeIfPresent(String.self, forKey: .studentId) ?? ""
+        self.enrollmentId = try c.decodeIfPresent(String.self, forKey: .enrollmentId) ?? ""
+        self.subtotalAmount = try c.decodeIfPresent(Int64.self, forKey: .subtotalAmount) ?? 0
+        self.discountAmount = try c.decodeIfPresent(Int64.self, forKey: .discountAmount) ?? 0
+        self.grossAmount = try c.decodeIfPresent(Int64.self, forKey: .grossAmount) ?? 0
+        self.platformFee = try c.decodeIfPresent(Int64.self, forKey: .platformFee) ?? 0
+        self.paymentGatewayFee = try c.decodeIfPresent(Int64.self, forKey: .paymentGatewayFee) ?? 0
+        self.netAmount = try c.decodeIfPresent(Int64.self, forKey: .netAmount) ?? 0
+        self.currency = try c.decodeIfPresent(String.self, forKey: .currency) ?? "IDR"
+        self.status = try c.decodeIfPresent(String.self, forKey: .status) ?? ""
+        self.paymentMethod = try c.decodeIfPresent(String.self, forKey: .paymentMethod)
+        self.vaNumber = try c.decodeIfPresent(String.self, forKey: .vaNumber)
+        self.qrString = try c.decodeIfPresent(String.self, forKey: .qrString)
+        self.appUrl = try c.decodeIfPresent(String.self, forKey: .appUrl)
+        self.checkoutSessionUrl = try c.decodeIfPresent(String.self, forKey: .checkoutSessionUrl)
+        self.invoiceExpiresAt = try c.decodeIfPresent(String.self, forKey: .invoiceExpiresAt)
+        self.expiredAt = try c.decodeIfPresent(String.self, forKey: .expiredAt)
+        self.paidAt = try c.decodeIfPresent(String.self, forKey: .paidAt)
+        self.createdAt = try c.decodeIfPresent(String.self, forKey: .createdAt)
+        self.updatedAt = try c.decodeIfPresent(String.self, forKey: .updatedAt)
+        self.reconciliationStatus = try c.decodeIfPresent(String.self, forKey: .reconciliationStatus)
+    }
+
     public init(
         id: String,
         merchantOrderId: String? = nil,
@@ -453,6 +497,9 @@ public struct BillingTransactionDTO: Codable, Sendable, Equatable, Identifiable 
         subtotalAmount: Int64 = 0,
         discountAmount: Int64 = 0,
         grossAmount: Int64 = 0,
+        platformFee: Int64 = 0,
+        paymentGatewayFee: Int64 = 0,
+        netAmount: Int64 = 0,
         currency: String = "IDR",
         status: String = "",
         paymentMethod: String? = nil,
@@ -476,6 +523,9 @@ public struct BillingTransactionDTO: Codable, Sendable, Equatable, Identifiable 
         self.subtotalAmount = subtotalAmount
         self.discountAmount = discountAmount
         self.grossAmount = grossAmount
+        self.platformFee = platformFee
+        self.paymentGatewayFee = paymentGatewayFee
+        self.netAmount = netAmount
         self.currency = currency
         self.status = status
         self.paymentMethod = paymentMethod

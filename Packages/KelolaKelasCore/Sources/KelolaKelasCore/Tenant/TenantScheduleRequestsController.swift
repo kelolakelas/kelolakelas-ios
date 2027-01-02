@@ -2,8 +2,12 @@ import Foundation
 
 @MainActor
 public final class TenantScheduleRequestsController: ObservableObject {
+    public static let statusFilters = ["pending", "approved", "rejected", "declined", "cancelled", "all"]
+
     @Published public private(set) var isLoading = false
+    @Published public private(set) var statusFilter = "pending"
     @Published public private(set) var requests: [ScheduleRequestDTO] = []
+    @Published public private(set) var pendingBadgeCount = 0
     @Published public private(set) var activeRequest: ScheduleRequestDTO?
     @Published public private(set) var selectedSlotIndexes: Set<Int> = []
     @Published public private(set) var sendingPaymentLinkIds: Set<String> = []
@@ -17,43 +21,42 @@ public final class TenantScheduleRequestsController: ObservableObject {
     }
 
     public var pendingCount: Int {
-        requests.filter { $0.status.lowercased() == "pending" }.count
+        statusFilter == "pending" ? requests.filter { $0.status.lowercased() == "pending" }.count : pendingBadgeCount
     }
 
-    public var pendingBadgeText: String? {
-        Self.formatBadgeCount(pendingCount)
-    }
-
-    public var isSingleChoiceMode: Bool {
-        activeRequest?.privateSlotLimit == 1
-    }
+    public var pendingBadgeText: String? { Self.formatBadgeCount(pendingCount) }
+    public var isSingleChoiceMode: Bool { activeRequest?.privateSlotLimit == 1 }
 
     public var canSubmitApproval: Bool {
         guard let req = activeRequest, req.status.lowercased() == "pending" else { return false }
         guard !selectedSlotIndexes.isEmpty else { return false }
-        if let limit = req.privateSlotLimit {
-            return selectedSlotIndexes.count <= limit
-        }
+        if let limit = req.privateSlotLimit { return selectedSlotIndexes.count <= limit }
         return true
     }
 
-    // KEL-218 parity: cap pending badge at 99+.
     public nonisolated static func formatBadgeCount(_ count: Int) -> String? {
         if count <= 0 { return nil }
         if count > 99 { return "99+" }
         return String(count)
     }
 
-    public func loadRequests(gate: PermissionGate) async {
+    public func loadRequests(gate: PermissionGate, statusFilter: String? = nil) async {
         guard gate.canViewScheduleRequests else {
             requests = []
             return
         }
+        let targetFilter = statusFilter ?? self.statusFilter
+        self.statusFilter = targetFilter
+        let queryStatus = targetFilter == "all" ? nil : targetFilter
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
         do {
-            requests = try await api.listScheduleRequests()
+            let list = try await api.listScheduleRequests(status: queryStatus)
+            requests = list
+            if targetFilter == "pending" {
+                pendingBadgeCount = list.filter { $0.status.lowercased() == "pending" }.count
+            }
         } catch {
             errorMessage = ErrorMapper.userMessage(for: error)
         }
@@ -71,9 +74,6 @@ public final class TenantScheduleRequestsController: ObservableObject {
         selectedSlotIndexes = []
     }
 
-    /// KEL-229 / KEL-230 subset selection:
-    /// - N == 1 behaves as radio selection.
-    /// - N > 1 behaves as multi-select capped at N.
     public func toggleSlotSelection(_ index: Int) {
         guard let req = activeRequest, req.slots.indices.contains(index) else { return }
         let limit = req.privateSlotLimit
@@ -100,21 +100,17 @@ public final class TenantScheduleRequestsController: ObservableObject {
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
-
         do {
             try await api.approveScheduleRequest(id: req.id, payload: payload)
             feedbackMessage = "Permintaan jadwal berhasil disetujui."
             await loadRequests(gate: gate)
             return true
         } catch let error as APIError {
-            if case .conflict = error {
-                // KEL-230 stale/conflict recovery: reload authoritative state.
-                if let fresh = try? await api.getScheduleRequest(id: req.id) {
-                    activeRequest = fresh
-                    selectedSlotIndexes = []
-                    errorMessage = "Usulan atau batas slot berubah. Data terbaru telah dimuat ulang."
-                    return false
-                }
+            if case .conflict = error, let fresh = try? await api.getScheduleRequest(id: req.id) {
+                activeRequest = fresh
+                selectedSlotIndexes = []
+                errorMessage = "Usulan atau batas slot berubah. Data terbaru telah dimuat ulang."
+                return false
             }
             errorMessage = ErrorMapper.userMessage(for: error)
             return false
@@ -129,7 +125,6 @@ public final class TenantScheduleRequestsController: ObservableObject {
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
-
         let trimmedReason = reason?.trimmingCharacters(in: .whitespacesAndNewlines)
         let payload = RejectScheduleRequestPayload(
             reason: (trimmedReason?.isEmpty == false) ? trimmedReason : nil,
@@ -146,13 +141,11 @@ public final class TenantScheduleRequestsController: ObservableObject {
         }
     }
 
-    /// Guards against double-tap while the payment-link request is in flight.
     public func sendPaymentLink(requestId: String, gate: PermissionGate) async -> Bool {
         guard gate.canSendPaymentLink, !sendingPaymentLinkIds.contains(requestId) else { return false }
         sendingPaymentLinkIds.insert(requestId)
         errorMessage = nil
         defer { sendingPaymentLinkIds.remove(requestId) }
-
         do {
             _ = try await api.sendScheduleRequestPaymentLink(id: requestId)
             feedbackMessage = "Tautan pembayaran berhasil dikirim ke chat."

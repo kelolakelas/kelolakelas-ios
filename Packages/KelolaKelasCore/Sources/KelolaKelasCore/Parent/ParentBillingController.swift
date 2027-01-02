@@ -22,13 +22,21 @@ public struct EnrollmentBillingItem: Sendable, Equatable, Identifiable {
             latestTransaction?.paymentMethod?.uppercased() == "VC" &&
             !(latestTransaction?.checkoutSessionUrl?.isEmpty ?? true)
     }
+
+    public var canReview: Bool {
+        let s = enrollment.status.lowercased()
+        return s == "active" || s == "completed"
+    }
 }
 
 @MainActor
 public final class ParentBillingController: ObservableObject {
     @Published public private(set) var isLoading = false
     @Published public private(set) var items: [EnrollmentBillingItem] = []
+    @Published public private(set) var scheduleRequests: [ScheduleRequestDTO] = []
+    @Published public private(set) var activeStudentId: String?
     @Published public var lastVerifiedStatus: String?
+    @Published public var feedbackMessage: String?
     @Published public var errorMessage: String?
 
     private let api: APIClient
@@ -40,19 +48,22 @@ public final class ParentBillingController: ObservableObject {
     }
 
     public func loadBilling(studentId: String? = nil) async {
+        let targetStudentId = studentId ?? activeStudentId
+        activeStudentId = targetStudentId
         isLoading = true
         errorMessage = nil
         defer { isLoading = false }
         do {
-            let enrollments = try await api.listEnrollments(studentId: studentId, page: 1, pageSize: 50).items
-            let transactions = try await api.listTransactions(studentId: studentId, page: 1, pageSize: 100).items
+            let enrollments = try await api.listEnrollments(studentId: targetStudentId, page: 1, pageSize: 50).items
+            let transactions = try await api.listTransactions(studentId: targetStudentId, page: 1, pageSize: 100).items
+            let requests = (try? await api.listScheduleRequests()) ?? []
+            scheduleRequests = targetStudentId.map { sid in requests.filter { $0.studentId == sid } } ?? requests
             items = Self.combine(enrollments: enrollments, transactions: transactions, now: nowProvider())
         } catch {
             errorMessage = ErrorMapper.userMessage(for: error)
         }
     }
 
-    /// Never assume payment succeeded from a browser return URL; always re-fetch backend status.
     public func refreshTransactionStatus(id: String) async -> BillingTransactionDTO? {
         do {
             let tx = try await api.getTransaction(id: id)
@@ -63,6 +74,16 @@ public final class ParentBillingController: ObservableObject {
             case "failed": lastVerifiedStatus = "Pembayaran gagal."
             case "cancelled": lastVerifiedStatus = "Tagihan dibatalkan."
             default: lastVerifiedStatus = "Status terbaru: \(tx.status)"
+            }
+            let now = nowProvider()
+            items = items.map { item in
+                guard item.latestTransaction?.id == tx.id else { return item }
+                return EnrollmentBillingItem(
+                    enrollment: item.enrollment,
+                    latestTransaction: tx,
+                    isRenewal: item.isRenewal,
+                    isInstructionActive: Self.isInstructionActive(tx, now: now)
+                )
             }
             return tx
         } catch {
@@ -77,7 +98,76 @@ public final class ParentBillingController: ObservableObject {
         defer { isLoading = false }
         do {
             _ = try await api.cancelEnrollment(id: id)
-            await loadBilling()
+            feedbackMessage = "Pendaftaran tertunda berhasil dibatalkan."
+            await loadBilling(studentId: activeStudentId)
+            return true
+        } catch {
+            errorMessage = ErrorMapper.userMessage(for: error)
+            return false
+        }
+    }
+
+    public func submitReview(enrollmentId: String, rating: Int, comment: String) async -> Bool {
+        guard (1...5).contains(rating) else {
+            errorMessage = "Rating harus antara 1 hingga 5 bintang."
+            return false
+        }
+        let trimmed = comment.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.unicodeScalars.count <= 2000 else {
+            errorMessage = "Ulasan maksimal 2000 karakter."
+            return false
+        }
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        do {
+            try await api.submitEnrollmentReview(enrollmentId: enrollmentId, rating: rating, comment: trimmed)
+            feedbackMessage = "Ulasan kelas berhasil disimpan."
+            return true
+        } catch {
+            errorMessage = ErrorMapper.userMessage(for: error)
+            return false
+        }
+    }
+
+    public func cancelScheduleRequest(id: String) async -> Bool {
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        do {
+            _ = try await api.cancelScheduleRequest(id: id)
+            feedbackMessage = "Pengajuan jadwal privat berhasil dibatalkan."
+            await loadBilling(studentId: activeStudentId)
+            return true
+        } catch {
+            errorMessage = ErrorMapper.userMessage(for: error)
+            return false
+        }
+    }
+
+    public func acceptRecommendation(id: String) async -> EnrollmentCheckoutResponse? {
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        do {
+            let checkout = try await api.acceptScheduleRecommendation(id: id)
+            feedbackMessage = "Rekomendasi jadwal diterima. Lanjutkan pembayaran."
+            await loadBilling(studentId: activeStudentId)
+            return checkout
+        } catch {
+            errorMessage = ErrorMapper.userMessage(for: error)
+            return nil
+        }
+    }
+
+    public func declineRecommendation(id: String) async -> Bool {
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        do {
+            _ = try await api.declineScheduleRecommendation(id: id)
+            feedbackMessage = "Rekomendasi jadwal ditolak."
+            await loadBilling(studentId: activeStudentId)
             return true
         } catch {
             errorMessage = ErrorMapper.userMessage(for: error)
@@ -87,7 +177,10 @@ public final class ParentBillingController: ObservableObject {
 
     public func clear() {
         items = []
+        scheduleRequests = []
+        activeStudentId = nil
         lastVerifiedStatus = nil
+        feedbackMessage = nil
         errorMessage = nil
     }
 
@@ -106,7 +199,6 @@ public final class ParentBillingController: ObservableObject {
         let grouped = Dictionary(grouping: transactions, by: \.enrollmentId)
         return enrollments.map { enrollment in
             let txs = grouped[enrollment.id] ?? []
-            // KEL-151 parity: always select the latest transaction by updated_at (fallback created_at).
             let latest = txs.max { lhs, rhs in
                 let lt = (lhs.updatedAt ?? lhs.createdAt).flatMap(KelolaKelasFormatters.parseRFC3339) ?? .distantPast
                 let rt = (rhs.updatedAt ?? rhs.createdAt).flatMap(KelolaKelasFormatters.parseRFC3339) ?? .distantPast
