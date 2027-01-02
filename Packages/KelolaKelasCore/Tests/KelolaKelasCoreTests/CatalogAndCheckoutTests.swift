@@ -1,12 +1,30 @@
 import XCTest
 @testable import KelolaKelasCore
 
+private final class CheckoutCaptureBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var recordedIdemKeys: [String] = []
+    private var checkoutCalls = 0
+
+    func recordCheckoutAttempt(idempotencyKey: String) -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        recordedIdemKeys.append(idempotencyKey)
+        checkoutCalls += 1
+        return checkoutCalls
+    }
+
+    var idempotencyKeys: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recordedIdemKeys
+    }
+}
+
 final class CatalogAndCheckoutTests: XCTestCase {
     @MainActor
     func testCatalogFlexibleDescriptionAndCheckoutIdempotencyHeader() async throws {
-        let lock = NSLock()
-        var recordedIdemKeys: [String] = []
-        var checkoutCalls = 0
+        let capture = CheckoutCaptureBox()
 
         let transport = MockHTTPTransport { request in
             let path = request.url?.path ?? ""
@@ -24,11 +42,7 @@ final class CatalogAndCheckoutTests: XCTestCase {
             }
             if path == "/api/v1/catalog/classes/c1/enrollments" {
                 let key = request.value(forHTTPHeaderField: "Idempotency-Key") ?? ""
-                let count: Int = lock.withLock {
-                    recordedIdemKeys.append(key)
-                    checkoutCalls += 1
-                    return checkoutCalls
-                }
+                let count = capture.recordCheckoutAttempt(idempotencyKey: key)
                 if count == 1 {
                     return HTTPResponseData(statusCode: 503, headers: [:], body: Data(#"{"status":"error","message":"temp"}"#.utf8))
                 }
@@ -58,8 +72,7 @@ final class CatalogAndCheckoutTests: XCTestCase {
         XCTAssertNil(first)
         let second = await controller.checkoutGroupClass(classId: "c1", studentId: "s1", scheduleId: "sch1", billingCycle: "monthly", paymentMethod: "VA", voucherCode: nil)
         XCTAssertNotNil(second)
-        let keys = lock.withLock { recordedIdemKeys }
-        XCTAssertEqual(keys, ["idem-1", "idem-1"])
+        XCTAssertEqual(capture.idempotencyKeys, ["idem-1", "idem-1"])
     }
 
     func testHttp422AndDomainCodes() {

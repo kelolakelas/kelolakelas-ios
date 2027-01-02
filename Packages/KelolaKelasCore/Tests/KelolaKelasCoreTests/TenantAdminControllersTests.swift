@@ -1,15 +1,44 @@
 import XCTest
 @testable import KelolaKelasCore
 
+private final class TenantAdminCaptureBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var recordedQueries: [String] = []
+    private var recordedWithdrawalBody = ""
+
+    func appendQuery(_ value: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        recordedQueries.append(value)
+    }
+
+    var queries: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return recordedQueries
+    }
+
+    func setWithdrawalBody(_ value: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        recordedWithdrawalBody = value
+    }
+
+    var withdrawalBody: String {
+        lock.lock()
+        defer { lock.unlock() }
+        return recordedWithdrawalBody
+    }
+}
+
 final class TenantAdminControllersTests: XCTestCase {
     @MainActor
     func testSalesSummaryFromToAndCsvExport() async throws {
-        let lock = NSLock()
-        var recordedQueries: [String] = []
+        let capture = TenantAdminCaptureBox()
         let transport = MockHTTPTransport { request in
             let path = request.url?.path ?? ""
             let query = request.url?.query ?? ""
-            lock.withLock { recordedQueries.append("\(path)?\(query)") }
+            capture.appendQuery("\(path)?\(query)")
             if path == "/api/v1/billing/transactions/summary" {
                 let body = """
                 {"status":"success","data":{"from":"2026-12-02","to":"2026-12-31","totals":[{"currency":"IDR","transaction_count":3,"gross_amount":300000,"net_amount":285000}]}}
@@ -33,8 +62,7 @@ final class TenantAdminControllersTests: XCTestCase {
         await overview.load(gate: gate)
         XCTAssertEqual(overview.salesSummary?.totals.first?.grossAmount, 300_000)
 
-        let queries = lock.withLock { recordedQueries }
-        XCTAssertTrue(queries.contains { $0.contains("from=2026-12-02") && $0.contains("to=2026-12-31") })
+        XCTAssertTrue(capture.queries.contains { $0.contains("from=2026-12-02") && $0.contains("to=2026-12-31") })
 
         let txController = TenantTransactionsController(api: client, nowProvider: { fixedDate })
         let csv = await txController.exportCSV(gate: gate)
@@ -43,8 +71,7 @@ final class TenantAdminControllersTests: XCTestCase {
 
     @MainActor
     func testFinanceWithdrawalUsesBodyIdempotencyKey() async throws {
-        let lock = NSLock()
-        var withdrawalBody = ""
+        let capture = TenantAdminCaptureBox()
         let transport = MockHTTPTransport { request in
             let path = request.url?.path ?? ""
             if path == "/api/v1/billing/wallet" {
@@ -61,7 +88,7 @@ final class TenantAdminControllersTests: XCTestCase {
             }
             if path == "/api/v1/billing/withdrawals", request.httpMethod == "POST" {
                 let raw = String(data: request.httpBody ?? Data(), encoding: .utf8) ?? ""
-                lock.withLock { withdrawalBody = raw }
+                capture.setWithdrawalBody(raw)
                 return HTTPResponseData(statusCode: 201, headers: [:], body: Data(#"{"status":"success","data":{"id":"w1","amount":100000,"admin_fee":0,"net_amount":100000,"status":"requested","bank_code":"BCA","account_name":"Bimbel","account_number":"****1234"}}"#.utf8))
             }
             return HTTPResponseData(statusCode: 404, headers: [:], body: Data())
@@ -77,7 +104,6 @@ final class TenantAdminControllersTests: XCTestCase {
         await finance.load(gate: gate)
         let ok = await finance.requestWithdrawal(amount: 100_000, gate: gate)
         XCTAssertTrue(ok)
-        let body = lock.withLock { withdrawalBody }
-        XCTAssertTrue(body.contains("\"idempotency_key\":\"wd-key-1\""))
+        XCTAssertTrue(capture.withdrawalBody.contains("\"idempotency_key\":\"wd-key-1\""))
     }
 }
