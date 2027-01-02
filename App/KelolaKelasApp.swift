@@ -112,8 +112,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             }
         }
         guard !stringPayload.isEmpty else { return }
+        let payload = stringPayload
         await MainActor.run {
-            self.sessionManager?.handlePushPayload(stringPayload)
+            self.sessionManager?.handlePushPayload(payload)
         }
     }
 }

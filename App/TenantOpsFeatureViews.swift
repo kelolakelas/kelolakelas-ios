@@ -210,12 +210,13 @@ struct TenantOpsFeatureShellView: View {
         }
         .task(id: user.tenantId) {
             let api = sessionManager.apiClient
+            let chat = chatController
             let manager = ChatWebSocketManager(
                 apiBaseURL: api.configuration.apiBaseURL,
                 mintTicket: { try await api.mintChatWsTicket().ticket },
-                restCatchUp: { [weak chatController] in await chatController?.catchUpActiveConversation() },
-                onEvent: { [weak chatController] event in
-                    Task { @MainActor in chatController?.applyWsEvent(event) }
+                restCatchUp: { [weak chat] in await chat?.catchUpActiveConversation() },
+                onEvent: { [weak chat] event in
+                    Task { @MainActor in chat?.applyWsEvent(event) }
                 }
             )
             wsManager = manager

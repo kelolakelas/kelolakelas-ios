@@ -126,12 +126,13 @@ struct ParentFeatureShellView: View {
         }
         .task {
             let api = sessionManager.apiClient
+            let chat = chatController
             let manager = ChatWebSocketManager(
                 apiBaseURL: api.configuration.apiBaseURL,
                 mintTicket: { try await api.mintChatWsTicket().ticket },
-                restCatchUp: { [weak chatController] in await chatController?.catchUpActiveConversation() },
-                onEvent: { [weak chatController] event in
-                    Task { @MainActor in chatController?.applyWsEvent(event) }
+                restCatchUp: { [weak chat] in await chat?.catchUpActiveConversation() },
+                onEvent: { [weak chat] event in
+                    Task { @MainActor in chat?.applyWsEvent(event) }
                 }
             )
             wsManager = manager
@@ -389,7 +390,7 @@ private struct ParentBillingTabView: View {
                                         .resizable()
                                         .scaledToFit()
                                         .frame(width: 170, height: 170)
-                                    ShareLink(item: Image(uiImage: img), preview: SharePreview("QRIS Tagihan"))
+                                    ShareLink(item: Image(uiImage: img), preview: SharePreview("QRIS Tagihan", image: Image(uiImage: img)))
                                 }
                                 if item.hasHostedCardCheckout, let raw = tx.checkoutSessionUrl, let url = URL(string: raw) {
                                     Button("Lanjutkan Bayar Kartu") {
@@ -490,9 +491,10 @@ private struct ParentBillingTabView: View {
     }
 
     private func startHostedCheckout(url: URL, txId: String) {
+        let billing = controller
         let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "kelolakelas") { _, _ in
             Task { @MainActor in
-                _ = await controller.refreshTransactionStatus(id: txId)
+                _ = await billing.refreshTransactionStatus(id: txId)
             }
         }
         session.presentationContextProvider = AuthPresentationAnchor.shared
